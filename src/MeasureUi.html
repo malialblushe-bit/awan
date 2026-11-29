@@ -608,13 +608,23 @@ var BLD={tw:'',f:'all',
  hotels:function(){return ((W.b&&W.b.hotels)||[]).filter(function(h){return h&&h.id&&h.kind!=='laundry'})},
  hid:function(){var hs=BLD.hotels();if(W.hf&&hs.some(function(h){return h.id===W.hf}))return W.hf;return hs[0]?hs[0].id:''},
  open:function(o){return ['closed','rejected'].indexOf(o.status)===-1},
- isRep:function(o){return o.type==='ac'&&(o.reports||[]).some(function(r){return r&&r.outcome==='comp'})},
- repLbl:function(o){var r=(o.reports||[]).filter(function(r){return r&&r.outcome==='comp'}).pop();return r&&(r.rep==='unit'||r.rep==='تغيير وحدة خارجية')?'وحدة خارجية':'كمبروسر'},
+ // الاستبدال الرئيسي: تقرير «استبدال رئيسي» (comp)، أو «يحتاج قطعة» والقطعة كمبروسر/وحدة خارجية، أو ورد في الخدمة أو الملاحظة أو التوصيف (بلاغ 29 نوفمبر: B203 و611 ظهرتا «عطل»)
+ RX:/كمب?ر?و?سر|كمبرسر|كومبرسر|ضاغط|compressor|وحد[ةه] خارجي[ةه]|outdoor unit/i,UX:/وحد[ةه] خارجي[ةه]|outdoor unit/i,
+ repTxt:function(o){var t=[o.symptom,o.description,o.title];(o.reports||[]).forEach(function(r){if(!r)return;t.push(r.part,r.sym,r.note,r.body,r.title);['parts','action','rec','cause'].forEach(function(k){(r[k]||[]).forEach(function(x){t.push(typeof x==='string'?x:(x&&(x.name||x.ar||x.part))||'')})})});return t.filter(Boolean).join(' | ')},
+ isRep:function(o){if(o.type!=='ac')return false;if((o.reports||[]).some(function(r){return r&&r.outcome==='comp'}))return true;return BLD.RX.test(BLD.repTxt(o))},
+ repLbl:function(o){var r=(o.reports||[]).filter(function(r){return r&&r.outcome==='comp'}).pop();if(r)return r.rep==='unit'||r.rep==='تغيير وحدة خارجية'?'وحدة خارجية':'كمبروسر';var t=BLD.repTxt(o);return BLD.UX.test(t)&&!/كمب?ر?و?سر|كمبرسر|كومبرسر|ضاغط|compressor/i.test(t)?'وحدة خارجية':'كمبروسر'},
  elNames:function(o){return String(o.equip||'').split(/\s*[،,]\s*/).filter(Boolean)},
+ // المصعد متوقف = آخر إشارة عنه «لا يعمل» (بلاغ 29 نوفمبر: مصعد 5 عاد للعمل وبقي أحمر لأن طلباً قديماً بقي بلا down_to):
+ // الإشارات من كل طلباته: بداية التوقف، وعودته، وكل إجابة «يعمل الآن؟» في أي تقرير (ومنها الصيانة الدورية لكل مصعد)، وإغلاق الطلب أو إيقافه
+ elDown:function(mine,name){var ev=[];mine.forEach(function(o){if(o.down_from)ev.push([o.down_from,0,o]);if(o.down_to)ev.push([o.down_to,1,o]);
+   (o.reports||[]).forEach(function(r){if(!r||!r.at)return;var w=r.working;if(w&&typeof w==='object')w=w[name];if(w==='نعم')ev.push([r.at,1,o]);else if(w==='لا')ev.push([r.at,0,o])});
+   if(!BLD.open(o))ev.push([o.closed||((o.down_from||o.created||0)+1),1,o])});
+  ev.sort(function(a,b){return a[0]-b[0]||a[1]-b[1]});var last=ev[ev.length-1];if(!last||last[1])return null;
+  var since=last[0];for(var i=ev.length-1;i>=0&&!ev[i][1];i--)since=ev[i][0];var o=last[2];return Object.assign({},o,{down_from:since})},
  rank:{ok:0,bad:1,rep:2},
  data:function(h){var O=(W.b.orders||[]).filter(function(o){return o.hotel_id===h.id}),n={elOk:0,el:0,bad:0,rep:0,ok:0};
   var els=(h.elevators||[]).map(function(name){var mine=O.filter(function(o){return o.type==='el'&&BLD.elNames(o).indexOf(name)!==-1}),op=mine.filter(BLD.open);
-   var tr=op.filter(function(o){return o.trapped&&!o.rescued})[0],dn=mine.filter(function(o){return o.down_from&&!o.down_to}).sort(function(a,b){return b.down_from-a.down_from})[0],o=tr||dn||op[0]||null;
+   var tr=op.filter(function(o){return o.trapped&&!o.rescued})[0],dn=BLD.elDown(mine,name),o=tr||dn||op[0]||null;
    var st=tr||dn?'rep':op.length?'bad':'ok';n.el++;if(st!=='rep')n.elOk++;
    return {name:name,st:st,o:o,tag:tr?'احتجاز':dn?'متوقف':op.length?'طلب مفتوح':'يعمل',since:tr?tr.created:dn?dn.down_from:o?o.created:null,n:op.length}});
   var ac={};O.filter(function(o){return o.type==='ac'&&BLD.open(o)}).forEach(function(o){var k=o.floor_id+'|'+o.room,c=ac[k],st=BLD.isRep(o)?'rep':'bad';if(!c||BLD.rank[st]>BLD.rank[c.st])ac[k]={st:st,o:o,n:(c?c.n:0)+1};else c.n++});
