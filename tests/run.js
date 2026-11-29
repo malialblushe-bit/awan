@@ -1678,6 +1678,22 @@ t('أمر عمل مشروع: منفذ جديد برقم لمدة المشروع�
   eq(r2.pin, null); eq(run(`Db.get('WorkOrders', '${r2.id}').con_id`), run(`Db.get('WorkOrders', '${r.id}').con_id`));
 });
 
+t('إظهار الموديولات: مفعّل · تجريبي لأشخاص · مخفي، والمتعهد لا يرى المخفي ولا التجريبي', () => {
+  throws(`apiAdmModules('${engTok}')`, '');
+  eq(run(`apiAdmModules('${adminTok}')`).cfg.pay, undefined);
+  eq(run(`apiEngBoot('${engTok}')`).mods.pay, true, 'الافتراضي مفعّل');
+  const eid = run(`Auth.session('${engTok}').id`);
+  const r = run(`apiAdmSaveModules('${adminTok}', { pay: { st: 'hidden' }, prj: { st: 'pilot', users: ['${eid}', 'nobody'] }, tk: { st: 'bogus' } })`);
+  eq(r.cfg.pay.st, 'hidden'); eq(r.cfg.prj.users.join(), eid); eq(r.cfg.tk.st, 'on');
+  const em = run(`apiEngBoot('${engTok}')`).mods; eq(em.pay, false); eq(em.prj, true); eq(em.tk, true);
+  const am = run(`apiEngBoot('${adminTok}')`).mods; eq(am.pay, true); eq(am.prj, true);
+  const ct = run(`apiConWebLogin('${acPin}')`).token, cb = run(`apiConBoot('${ct}')`);
+  eq(cb.mods.pay, false); eq(cb.mods.prj, false); eq(cb.claims, null);
+  run(`apiAdmSaveModules('${adminTok}', { tk: { st: 'hidden' } })`);
+  eq(run(`apiConBoot('${ct}')`).tickets.length, 0); eq(run(`apiEngBoot('${engTok}')`).tickets.length, 0);
+  run(`apiAdmSaveModules('${adminTok}', {})`); eq(run(`apiEngBoot('${engTok}')`).mods.pay, true);
+});
+
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {
   const cap = run(`apiAdmLaunchInventory('${adminTok}')`).cap; eq(cap.drive.pct, 21.3); eq(cap.cells.limit, 10000000); if (!(cap.cells.used > 0)) throw new Error('cells');
   throws(`apiAdmLaunchInventory('${engTok}')`, '');

@@ -34,7 +34,7 @@ var TK={f:{},flt:'open',
   o.rows.slice(0,12).forEach(function(r){h+='<div class="card stack" style="gap:6px"><div class="row"><b>'+esc(r.hotel)+' · '+P.mlabel(r.month)+'</b><span class="small muted">'+F('{0} تقييم',r.n)+'</span></div><div class="bars">'+o.crit.map(function(c){var v=r.avg[c[0]];return '<div class="bar"><div><span>'+c[1]+'</span><i style="width:'+Math.round(v*20)+'%;background:'+(v>=4?'#245244':v>=3?'var(--gold)':'#A4483A')+'"></i></div><em>'+v+'</em></div>'}).join('')+'</div>'+r.notes.map(function(n){return '<span class="small"><b data-nt="1">'+esc(n.con)+'</b>: <span data-nt="1">'+esc(n.note)+'</span></span>'}).join('<br>')+'</div>'});
   return h+'</div>'},
  // ── المتعهد
- conHome:function(){var b=C.b,o=b.org||{hotels:[]},n=(b.tickets||[]).filter(function(t){return t.status==='closed'&&!t.sat}).length,h='';
+ conHome:function(){if(C.b&&C.b.mods&&C.b.mods.tk===false)return '';var b=C.b,o=b.org||{hotels:[]},n=(b.tickets||[]).filter(function(t){return t.status==='closed'&&!t.sat}).length,h='';
   if(o.hotels.length)h+='<button class="opt" style="border-color:var(--gold);background:var(--sand)" onclick="C.go(\'org\')"><b>'+F('مطلوب منك تقييم تعاوننا لشهر {0}',P.mlabel(o.month))+'</b><span>'+o.hotels.map(function(x){return esc(x.name)}).join('، ')+'</span></button>';
   h+='<button class="opt" onclick="C.go(\'tk\')"><b>تواصل معنا'+(n?' ('+n+')':'')+'</b><span>اقتراح · رأي · شكوى</span></button>';
   return h},

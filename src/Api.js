@@ -329,8 +329,9 @@ function conBoot_raw(s) {
     pest: con.type === 'pc' ? Ops.pestBoot(Object.keys(hotels)) : null,
     waste: con.type === 'wa' ? Ops.waVisits(Object.keys(hotels), Date.now() - 35 * 864e5) : null,
     water: con.type === 'wt' ? Water.conList(con.con_id) : null,
-    tickets: LT ? undefined : Tickets.forCon(con.con_id), org: LT ? undefined : Tickets.pendingOrg(con.con_id), tk: { types: Tickets.TYPES, topics: Tickets.TOPICS },
-    claims: s.web ? { list: Pay.conList(con.con_id), open: Pay.claimable(con.con_id) } : null,
+    mods: modsFor_(s),
+    tickets: !modsFor_(s).tk ? [] : LT ? undefined : Tickets.forCon(con.con_id), org: !modsFor_(s).tk ? { hotels: [] } : LT ? undefined : Tickets.pendingOrg(con.con_id), tk: { types: Tickets.TYPES, topics: Tickets.TOPICS },
+    claims: s.web && modsFor_(s).pay ? { list: Pay.conList(con.con_id), open: Pay.claimable(con.con_id) } : null,
     pcReports: con.type === 'pc' ? Ops.reportsDue(con.con_id) : null,
     pcTeam: con.type === 'pc' ? { names: Ops.team(con.con_id), hasLead: !!String((Db.find('Contracts', function (c) { return c.con_id === con.con_id && c.type === 'pc'; }) || {}).lead_name || '').trim(), types: Ops.CASE_TYPES,
       msgs: Ops.pestMsgs(function (m) { return m.con_id === con.con_id; }) } : null,
@@ -430,6 +431,7 @@ function engBoot_raw(s) {
   var dayOf = function (t) { return t ? Utilities.formatDate(new Date(t), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
   return {
     me: { name: me.name, role: s.role, lang: me.lang || 'ar', email: me.email || '' },
+    mods: modsFor_(s),
     pjCons: LT || (s.role !== 'admin' && s.role !== 'engineer') ? undefined : Object.keys(R.cons).map(function (k) { var c = R.cons[k]; return { id: c.con_id, name: c.name, type: c.type }; }),
     hotels: myHotels.map(function (id) {
       var h = R.hotels[id] || {};
@@ -447,7 +449,7 @@ function engBoot_raw(s) {
     cas: Quality.list(R, function (c) { return myHotels.indexOf(c.hotel_id) !== -1; }),
     notes: notesFor_(s, myHotels, 'maint'),
     water: Water.staffBoot(s, myHotels),
-    tickets: LT ? undefined : Tickets.visibleTo(s, myHotels),
+    tickets: !modsFor_(s).tk ? [] : LT ? undefined : Tickets.visibleTo(s, myHotels),
     org: LT ? undefined : Tickets.orgResults(myHotels),
     evals: LT ? undefined : Ops.evalList(function (e) { var hs = Orders.csv(e.hotel_ids); return (VIEW_ROLES.indexOf(s.role) !== -1 || s.role === 'admin' || ['ac', 'el', 'sf'].indexOf(e.type) !== -1) && hs.some(function (h) { return myHotels.indexOf(h) !== -1; }); }),
     stats: {
@@ -1640,7 +1642,8 @@ function supBoot_raw(s) {
     canReject: ['supmgr', 'admin'].indexOf(s.role) !== -1,
     cas: Quality.list(R, function (c) { return c.log_id && hs.indexOf(c.hotel_id) !== -1; }),
     pestTech: Ops.pestMsgs(function (m) { return m.kind === 'tech' && hs.indexOf(m.hotel_id) !== -1; }),
-    tickets: LT ? undefined : (s.role === 'supmgr' ? Tickets.visibleTo(s, hs) : []),
+    mods: modsFor_(s),
+    tickets: !modsFor_(s).tk ? [] : LT ? undefined : (s.role === 'supmgr' ? Tickets.visibleTo(s, hs) : []),
     org: LT ? undefined : (s.role === 'supmgr' ? Tickets.orgResults(hs) : null),
     rates: ['supmgr', 'admin'].indexOf(s.role) !== -1 ? Ops.ratesDue(hs) : null,
     canFlag: ['admin', 'gm', 'duty', 'fo'].indexOf(s.role) !== -1,
@@ -1733,6 +1736,31 @@ function apiPestFlag(token, d) {
   return sup_(token, null, function (s) { return { n: Ops.flag(s, d) }; });
 }
 /** بداية القياس الفعلي لكل المتعهدين (تهيئة الإطلاق): يُعاد حساب الملخص */
+/** إظهار الموديولات (قرار صاحب المشروع 29 نوفمبر): مفعّل للجميع · تجريبي (مشرف النظام + أشخاص بالاسم) · مخفي (مشرف النظام فقط). عرض فقط، والبيانات لا تُمس */
+var MODS_ = { prj: 'المشاريع', perf: 'تمكين الأداء', tk: 'تجربة الأعوان', pay: 'الوفاء بالمستحقات', reports: 'سجل الإنجاز' };
+function modsCfg_() { var v = Db.setting('modules'); try { var o = v ? JSON.parse(String(v)) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function modsFor_(s) {
+  var c = modsCfg_(), out = {};
+  Object.keys(MODS_).forEach(function (k) {
+    var m = c[k] || {}, st = m.st || 'on';
+    out[k] = st === 'on' || (s.role !== 'contractor' && (s.role === 'admin' || (st === 'pilot' && (m.users || []).indexOf(s.id) !== -1)));
+  });
+  return out;
+}
+function apiAdmModules(token) { Auth.need(token, ['admin']); return { mods: MODS_, cfg: modsCfg_() }; }
+function apiAdmSaveModules(token, cfg) {
+  Auth.need(token, ['admin']);
+  var clean = {};
+  Object.keys(MODS_).forEach(function (k) {
+    var m = (cfg || {})[k] || {}, st = ['on', 'pilot', 'hidden'].indexOf(m.st) !== -1 ? m.st : 'on';
+    clean[k] = { st: st, users: st === 'pilot' ? (m.users || []).map(String).filter(function (u) { return Db.get('Users', u); }) : [] };
+  });
+  return Db.withLock(function () {
+    var v = JSON.stringify(clean), r = Db.find('Settings', function (x) { return x.key === 'modules'; });
+    if (r) Db.update('Settings', 'modules', { value: v }); else Db.insert('Settings', { key: 'modules', value: v, note: 'إظهار الموديولات: on مفعّل · pilot تجريبي · hidden مخفي' });
+    return { mods: MODS_, cfg: clean };
+  });
+}
 function apiAdmMeasureFrom(token, day) {
   var s = Auth.need(token, ['admin']);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))) throw new Error('اختر التاريخ.');
