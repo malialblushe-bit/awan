@@ -743,18 +743,18 @@ function statementCore_(scope, conId, from, to) {
       var reps = o.report; if (typeof reps === 'string') { try { reps = JSON.parse(reps); } catch (e) { reps = []; } }
       var acts = null; (Array.isArray(reps) ? reps : [reps]).forEach(function (r) { if (r && r.action && r.action.length) acts = r.action; });
       if (!acts) return;
-      var amount = 0, pn = pnorm(cprice(o)), shown = [];
+      var amount = 0, pn = pnorm(cprice(o)), shown = [], prs = [];
       acts.forEach(function (a0) {
         // الكمبروسر يُسعَّر بعرض السعر المقدم على العملية نفسها، وباقي الخدمات بسعر العقد (بالاسم الموحَّد)
         var a = rsv(a0), hit = pn[svcNorm_(a)]; if (hit) a = hit.k;
         var pv = hit && hit.v !== '' && hit.v != null && !isNaN(Number(hit.v)) ? Number(hit.v) : null;
         var pr = (a === REPL_.comp || a === REPL_.unit) ? (o.quote !== '' && o.quote != null && !isNaN(Number(o.quote)) ? Number(o.quote) : null) : pv, key = a + '|' + (pr == null ? '' : pr);
-        shown.push(a);
+        shown.push(a); prs.push(pr);
         var L = lines[key] || (lines[key] = { svc: a, en: en[a] || '', qty: 0, price: pr, grp: (a === REPL_.comp || a === REPL_.unit) ? 'rep' : (/غسيل/.test(a) ? 'wash' : 'fix') });
         L.qty++; if (pr != null) amount += pr;
       });
       var v = Orders.view(R, o, false);
-      orders.push({ id: o.wo_id, hotel: v.hotel, loc: v.loc, closed: v.closed, acts: shown, amount: amount });
+      orders.push({ id: o.wo_id, hotel: v.hotel, loc: v.loc, closed: v.closed, acts: shown, prices: prs, amount: amount });
     });
   var list = Object.keys(lines).map(function (k) { var L = lines[k]; L.total = L.price == null ? null : Math.round(L.price * L.qty * 100) / 100; return L; })
     .sort(function (a, b) { return b.qty - a.qty; });
