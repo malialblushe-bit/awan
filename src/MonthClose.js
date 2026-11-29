@@ -44,10 +44,10 @@ var MonthClose = (function () {
       var c = Ops.completion([hid], con, hid, month), rD = c.sum.rooms[0], rT = c.sum.rooms[1], fD = c.sum.fac[0], fT = c.sum.fac[1], notDone = 0, part = 0;
       c.floors.forEach(function (f) {
         var zs = f.rooms.slice(); Object.keys(f.fac).forEach(function (t) { zs = zs.concat(f.fac[t]); });
-        zs.forEach(function (z) { if (!z.done) notDone++; else if (z.done < z.req) part++; });
+        zs.forEach(function (z) { if (z.st) { if (z.st === 'late' || z.st === 'no') notDone++; } else if (!z.done) notDone++; else if (z.done < z.req) part++; });
       });
       var t = null; try { t = Ops.trapReport([hid], con, hid, month).sum; } catch (e) { }
-      c.final = { pct: rT + fT ? Math.round(100 * (rD + fD) / (rT + fT)) : null, done: rD + fD, total: rT + fT, notDone: notDone, part: part, traps: t };
+      c.final = { pct: rT + fT ? Math.round(100 * (rD + fD) / (rT + fT)) : null, done: rD + fD, total: rT + fT, notDone: notDone, part: part, traps: t, g: c.sum.g };
       return c;
     }
     throw new Error('نوع غير مدعوم.');

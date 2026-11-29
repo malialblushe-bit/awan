@@ -878,6 +878,13 @@ t('المكافحة: دورية لكل نوع مرفق، بلاغ المشرف،
   const allZ = [].concat(...cr.floors.map(f => f.rooms.concat(...Object.values(f.fac))));
   if (!allZ.every(z => z.req >= 1 && z.done <= z.req)) throw new Error('completion: req/done');
   eq(cr.sum.rooms[1], [].concat(...cr.floors.map(f => f.rooms)).length);
+  // حالات غرف النزلاء الأربع ومؤشراتها الثلاثة (قرار 29 نوفمبر)
+  const gz = [].concat(...cr.floors.map(f => f.rooms)), G = cr.sum.g;
+  if (!gz.every(z => ['ok', 'late', 'no', 'rep'].includes(z.st))) throw new Error('completion: guest state');
+  eq(G.tot, gz.length); eq(G.ok + G.late + G.no + G.rep, G.tot); eq(G.cov, gz.filter(z => z.cnt > 0).length);
+  if (!(G.clean <= G.cov && G.on <= G.tot && G.cyc >= 1)) throw new Error('completion: measures');
+  if (gz.some(z => z.cnt > 0 && (z.st === 'late' || z.st === 'no'))) throw new Error('completion: sprayed room marked not done');
+  eq(cr.sum.rooms[0], G.ok + G.rep);
   if (!cr.floors.every(f => typeof f.svc === 'boolean')) throw new Error('completion: floor svc');
   const tset = new Set(cr.head.resTypes.concat(cr.head.svcTypes)); if (!cr.head.types.every(t => tset.has(t))) throw new Error('completion: types split');
   cr.floors.forEach(f => Object.keys(f.fac).forEach(t => { if (!(f.svc ? cr.head.svcTypes : cr.head.resTypes).includes(t)) throw new Error('completion: type in wrong part'); }));

@@ -280,7 +280,7 @@ var Ops = (function () {
     // أولوية الرش أول الشهر: ما لم يكتمل في تقرير إغلاق الشهر السابق (المحفوظ) حتى يُرش هذا الشهر
     try {
       var pcC = Orders.activeContract(hotelId, 'pc'), mc = pcC && MonthClose.read('pc', pcC.con_id, hotelId, MonthClose.prevMonth(Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM')));
-      if (mc && mc.data && mc.data.floors) mc.data.floors.forEach(function (f) { var zs = (f.rooms || []).slice(); Object.keys(f.fac || {}).forEach(function (t) { zs = zs.concat(f.fac[t]); }); zs.forEach(function (z) { if (z.done < z.req) carry[z.id] = z.done ? 'part' : 'no'; }); });
+      if (mc && mc.data && mc.data.floors) mc.data.floors.forEach(function (f) { var zs = (f.rooms || []).slice(); Object.keys(f.fac || {}).forEach(function (t) { zs = zs.concat(f.fac[t]); }); zs.forEach(function (z) { if (z.st ? (z.st === 'late' || z.st === 'no') : z.done < z.req) carry[z.id] = !z.st && z.done ? 'part' : 'no'; }); });
     } catch (e) { }
     traps.forEach(function (t) { byZoneT[t.zone] = (byZoneT[t.zone] || 0) + 1; });
     return floors.map(function (f) {
@@ -730,12 +730,21 @@ var Ops = (function () {
     var sch = schedule(hid), qt = quotas(hid), ratio = S.days / S.mDays;
     var floors = Db.all('Floors', function (f) { return f.hotel_id === hid; }).sort(function (x, y) { return Number(x.sort) - Number(y.sort); });
     var rooms = Db.all('Rooms', function (r) { return r.hotel_id === hid; });
-    var got = {}, lastAt = {};
+    var got = {}, lastAt = {}, sp = {};
     Db.all('PestLogs', function (l) { return l.hotel_id === hid && l.kind === 'spray' && l.status !== 'rejected'; }).forEach(function (l) {
-      var t = ms(l.at); okZones_(l).forEach(function (z) { if (t >= S.a && t <= S.b) got[z] = (got[z] || 0) + 1; if (!lastAt[z] || t > lastAt[z]) lastAt[z] = t; });
+      var t = ms(l.at); if (t > S.b) return;
+      okZones_(l).forEach(function (z) { if (t >= S.a) got[z] = (got[z] || 0) + 1; if (!lastAt[z] || t > lastAt[z]) lastAt[z] = t; (sp[z] = sp[z] || []).push(t); });
     });
-    var inf = {}, fl = [];
-    Db.all('PestFlags', function (f) { return f.hotel_id === hid && f.kind === 'infest'; }).forEach(function (f) { var t = ms(f.created_at); if (t >= S.a && t <= S.b) { inf[f.zone] = 1; fl.push(f); } });
+    var inf = {}, infT = {}, fl = [];
+    Db.all('PestFlags', function (f) { return f.hotel_id === hid && f.kind === 'infest'; }).forEach(function (f) { var t = ms(f.created_at); if (t >= S.a && t <= S.b) { inf[f.zone] = 1; (infT[f.zone] = infT[f.zone] || []).push(t); fl.push(f); } });
+    // حالة غرفة النزلاء (قرار صاحب المشروع 29 نوفمبر): مكتمل بأثر · متأخر · لم تُرش · متكررة، والدورة = 30 يوماً ÷ مرات الشهر
+    var gq = qt[GUEST] || 1, cyc = Math.max(1, Math.round(30 / gq)), AFTER = 30 * 864e5;
+    var back = function (z) { return (infT[z] || []).some(function (ft) { return (sp[z] || []).some(function (st) { return st < ft && ft - st <= AFTER; }); }); };
+    var gst = function (z) {
+      var n = got[z] || 0, l = lastAt[z], inCyc = !!l && S.b - l <= cyc * 864e5, bad = n > 0 && back(z);
+      var st = n > Math.max(2, gq) || bad ? 'rep' : (n || inCyc) ? 'ok' : l ? 'late' : 'no';
+      return { st: st, cnt: n, on: inCyc, bad: bad };
+    };
     var slaH = 24; Db.all('Contracts', function (c) { return c.con_id === conId; }).forEach(function (c) { if (Number(c.sla_pest) > 0) slaH = Number(c.sla_pest); });
     var flagsOk = fl.filter(function (f) { return f.status === 'done' && ms(f.done_at) - ms(f.created_at) <= slaH * 36e5; }).length;
     var req = function (ft) { if (qt[ft]) return Math.max(1, Math.ceil(qt[ft] * ratio)); var e = sch[ft]; return e ? Math.max(1, Math.floor(S.days / e)) : 0; };
@@ -746,6 +755,7 @@ var Ops = (function () {
         var fac = isFacility_(r, f), ft = r.ftype || (fac ? '' : GUEST), q = req(ft);
         if (!q) return; // غير مجدولة: لا تدخل التقرير
         var z = { id: r.room_id, n: String(r.number), done: Math.min(q, got[r.room_id] || 0), req: q, inf: !!inf[r.room_id], last: lastAt[r.room_id] || null };
+        if (ft === GUEST) { var g = gst(r.room_id); z.st = g.st; z.cnt = g.cnt; z.on = g.on; z.bad = g.bad; }
         if (!fac && ft === GUEST) row.rooms.push(z);
         else { (row.fac[ft] = row.fac[ft] || []).push(z); types[ft] = 1; }
       });
@@ -757,10 +767,13 @@ var Ops = (function () {
     var ord = Db.all('Lists', function (l) { return l.list === 'ftype'; }).map(function (l) { return l.ar; });
     var srt = function (o) { return Object.keys(o).sort(function (x, y) { var i = ord.indexOf(x), j = ord.indexOf(y); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j) || String(x).localeCompare(String(y)); }); };
     var tl = srt(types);
-    var rD = 0, rT = 0, fD = 0, fT = 0;
-    out.forEach(function (r) { r.rooms.forEach(function (z) { rT++; if (z.done >= z.req) rD++; }); tl.forEach(function (t) { (r.fac[t] || []).forEach(function (z) { fT++; if (z.done >= z.req) fD++; }); }); });
+    var rD = 0, rT = 0, fD = 0, fT = 0, G = { tot: 0, cov: 0, on: 0, clean: 0, ok: 0, late: 0, no: 0, rep: 0, cyc: cyc };
+    out.forEach(function (r) {
+      r.rooms.forEach(function (z) { rT++; if (z.st === 'ok' || z.st === 'rep') rD++; G.tot++; G[z.st]++; if (z.cnt) { G.cov++; if (!z.bad) G.clean++; } if (z.on) G.on++; });
+      tl.forEach(function (t) { (r.fac[t] || []).forEach(function (z) { fT++; if (z.done >= z.req) fD++; }); });
+    });
     S.head.types = tl; S.head.resTypes = srt(resT); S.head.svcTypes = srt(svcT);
-    return { head: S.head, floors: out, sum: { rooms: [rD, rT], fac: [fD, fT], flags: [flagsOk, fl.length], slaH: slaH } };
+    return { head: S.head, floors: out, sum: { rooms: [rD, rT], fac: [fD, fT], flags: [flagsOk, fl.length], slaH: slaH, g: G } };
   }
 
   /** تقرير المصائد الشهري: الفحوص المستحقة بدورية الفندق مقابل المنفذة، والنتائج ورصد الآفات */
