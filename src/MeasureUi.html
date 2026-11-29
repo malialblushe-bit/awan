@@ -647,12 +647,19 @@ var BLD={tw:'',f:'all',
   if(o)return '<button type="button" class="'+k+'" title="'+BLD.tip(c)+'" data-id="'+esc(o.id)+'" onclick="BLD.go(this.dataset.id)">'+inner+'</button>';
   if(BLD.can())return '<button type="button" class="'+k+' bnew" title="'+esc(T('رفع طلب لهذا الموقع'))+'" data-k="'+(fid?'ac':'el')+'" data-f="'+esc(fid||'')+'" data-n="'+esc(c.name)+'" onclick="BLD.newReq(this)">'+inner+'</button>';
   return '<span class="'+k+'">'+inner+'</span>'},
+ // المصعد (قرار صاحب المشروع 29 نوفمبر: أ مع ج): أيقونة باب بلون الحالة، وفوقه شاشة الردهة «▲ ▼» أو «صيانة» أو «متوقف»
+ SCR:{ok:'▲ ▼',bad:'صيانة',rep:'متوقف'},
+ elB:function(c){var o=c.o,st=c.st,trap=c.tag==='احتجاز',scr=trap?'احتجاز':BLD.SCR[st];
+  var inner='<span class="es">'+T(scr)+'</span><span class="ed"><i></i><i></i>'+(st==='bad'?'<b>!</b>':'')+'</span><span class="en" data-nt="1">'+esc(c.name)+'</span>'+(c.since&&st!=='ok'?'<small>'+ago(c.since)+'</small>':'')+'';
+  if(o)return '<button type="button" class="elv e-'+st+'" title="'+BLD.tip(c)+'" data-id="'+esc(o.id)+'" onclick="BLD.go(this.dataset.id)">'+inner+'</button>';
+  if(BLD.can())return '<button type="button" class="elv e-'+st+'" title="'+esc(T('رفع طلب لهذا الموقع'))+'" data-k="el" data-n="'+esc(c.name)+'" onclick="BLD.newReq(this)">'+inner+'</button>';
+  return '<span class="elv e-'+st+'">'+inner+'</span>'},
  view:function(){var hs=BLD.hotels(),hid=BLD.hid(),h=hs.filter(function(x){return x.id===hid})[0];if(!h)return '<div class="card muted">'+T('لا فنادق لعرضها.')+'</div>';
   var d=BLD.data(h),n=d.n,x='';
   if(hs.length>1)x+='<div class="hfbar"><span class="small muted">'+T('الفندق')+'</span><div class="seg" role="group">'+hs.map(function(k){return '<button class="'+(k.id===hid?'on':'')+'" data-v="'+esc(k.id)+'" onclick="W.setHf(this.dataset.v)"><span data-nt="1">'+esc(k.name)+'</span></button>'}).join('')+'</div></div>';
   var parts=[];if(n.el)parts.push(F('{0} من {1} مصاعد تعمل',n.elOk,n.el));if(n.ok+n.bad+n.rep)parts.push(n.bad+n.rep?F('{0} موقع تكييف به عطل',n.bad+n.rep):T('التكييف سليم في كل المواقع'));if(n.rep)parts.push(F('{0} بانتظار استبدال رئيسي',n.rep));
   x+='<div class="card bld-sum"><b>'+T('المبنى الآن')+'</b><span>'+parts.join(' · ')+'</span></div>';
-  if(d.els.length){x+='<div class="zfl"><h4>'+T('المصاعد')+'</h4><div class="zgrid">'+d.els.map(function(c){return BLD.cellB(c,'<small>'+T(c.tag)+(c.since&&c.st!=='ok'?' · '+ago(c.since):'')+'</small>').replace('zc bz','zc bz bel')}).join('')+'</div></div>'}
+  if(d.els.length)x+='<div class="zfl"><h4>'+T('المصاعد')+'</h4><div class="elrow">'+d.els.map(BLD.elB).join('')+'</div></div>';
   var all=[];d.fls.forEach(function(g){all=all.concat(g.cells)});
   if(all.length){var L=twList(h.floors);if(BLD.tw&&L.indexOf(BLD.tw==='-'?'':BLD.tw)===-1)BLD.tw='';
    var cnt={all:all.length,bad:n.bad,rep:n.rep,ok:n.ok},fb=function(k,l,sw){var on=BLD.f===k,c=cnt[k];return '<button class="zf'+(on?' on':'')+(!c&&k!=='all'?' zero':'')+'" aria-pressed="'+on+'" onclick="BLD.f=\''+(on&&k!=='all'?'all':k)+'\';render()">'+(sw?'<i class="zs-'+sw+'"></i>':'')+T(l)+'<b>'+c+'</b></button>'};
@@ -666,7 +673,7 @@ var BLD={tw:'',f:'all',
    x+=body||'<div class="card muted" style="text-align:center">'+T('لا مواقع بهذه التصفية.')+'</div>'}
   x+='<p class="small muted" style="margin:0">'+T(BLD.can()?'من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه، والسليم لرفع طلب عليه.':'من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه.')+'</p>';
   return x}};
-(function(){var D={"حالة المبنى":"Building status","العمليات":"Operations","المبنى الآن":"The building now","{0} من {1} مصاعد تعمل":"{0} of {1} elevators working","{0} موقع تكييف به عطل":"{0} AC locations with a fault","التكييف سليم في كل المواقع":"AC fine in all locations","{0} بانتظار استبدال رئيسي":"{0} awaiting major replacement","المصاعد":"Elevators","التكييف":"Air conditioning","يعمل":"Working","طلب مفتوح":"Open request","متوقف":"Stopped","احتجاز":"Entrapment","سليم":"OK","عطل":"Fault","عطل مفتوح":"Open fault","بانتظار استبدال رئيسي":"Awaiting major replacement","كمبروسر":"Compressor","وحدة خارجية":"Outdoor unit","{0} عطل":"{0} faults","{0} طلبات":"{0} requests","كل الأبراج":"All towers","لا مواقع بهذه التصفية.":"No locations with this filter.","لا فنادق لعرضها.":"No hotels to show.","بلا متعهد":"No contractor","من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه، والسليم لرفع طلب عليه.":"From open requests and the “Working now?” answer at each handover. Tap a coloured square for its request card, or a green one to raise a request.","من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه.":"From open requests and the “Working now?” answer at each handover. Tap a coloured square for its request card.","رفع طلب لهذا الموقع":"Raise a request for this location"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
+(function(){var D={"حالة المبنى":"Building status","العمليات":"Operations","المبنى الآن":"The building now","صيانة":"Maintenance","▲ ▼":"▲ ▼","{0} من {1} مصاعد تعمل":"{0} of {1} elevators working","{0} موقع تكييف به عطل":"{0} AC locations with a fault","التكييف سليم في كل المواقع":"AC fine in all locations","{0} بانتظار استبدال رئيسي":"{0} awaiting major replacement","المصاعد":"Elevators","التكييف":"Air conditioning","يعمل":"Working","طلب مفتوح":"Open request","متوقف":"Stopped","احتجاز":"Entrapment","سليم":"OK","عطل":"Fault","عطل مفتوح":"Open fault","بانتظار استبدال رئيسي":"Awaiting major replacement","كمبروسر":"Compressor","وحدة خارجية":"Outdoor unit","{0} عطل":"{0} faults","{0} طلبات":"{0} requests","كل الأبراج":"All towers","لا مواقع بهذه التصفية.":"No locations with this filter.","لا فنادق لعرضها.":"No hotels to show.","بلا متعهد":"No contractor","من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه، والسليم لرفع طلب عليه.":"From open requests and the “Working now?” answer at each handover. Tap a coloured square for its request card, or a green one to raise a request.","من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه.":"From open requests and the “Working now?” answer at each handover. Tap a coloured square for its request card.","رفع طلب لهذا الموقع":"Raise a request for this location"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 (function(){var ov=W.opsView;W.opsView=function(){if(!W.b||!W.b.orders||!BLD.hotels().length)return ov.apply(this,arguments);
   var sub='<div class="subnav" role="tablist">'+[['','العمليات'],['bld','حالة المبنى']].map(function(q){return '<button role="tab" class="'+((W.ov||'')===q[0]?'on':'')+'" data-v="'+q[0]+'" onclick="W.ov=this.dataset.v;W.mdet=0;render()">'+T(q[1])+'</button>'}).join('')+'</div>';
   if(W.ov==='bld')return '<div class="stack">'+sub+BLD.view()+'</div>';
@@ -690,4 +697,17 @@ var BLD={tw:'',f:'all',
 .bld-h{margin:6px 0 0;font-size:16px;color:var(--navy)}.bld-k{margin:4px 0 0;font-size:14px;color:var(--muted)}
 .zc.bz{cursor:default}.zc.bnew:hover{box-shadow:inset 0 0 0 2px var(--gold)}button.zc.bz{cursor:pointer;font:inherit;font-weight:700}.zc.bel{min-width:96px;min-height:60px;font-size:15px}
 @media(max-width:899px){.zc.bz:not(.bel){min-width:46px;min-height:36px;padding:3px 5px;font-size:12px}}
+.elrow{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 18px;padding:4px 0}
+.elv{--ec:var(--st-okT);display:flex;flex-direction:column;align-items:center;gap:4px;width:92px;padding:6px 4px;border:0;background:none;font:inherit;color:var(--navy);border-radius:12px}
+button.elv{cursor:pointer}button.elv:hover{background:var(--mist)}
+.elv.e-bad{--ec:var(--st-ready)}.elv.e-rep{--ec:var(--st-inf)}
+.elv .es{width:74px;padding:4px 0;border-radius:6px;background:var(--brand);color:var(--st-ok);font-size:12.5px;font-weight:700;text-align:center;letter-spacing:.5px}
+.elv.e-bad .es{color:var(--st-due)}.elv.e-rep .es{color:#F6C2B9}
+.elv .ed{position:relative;display:flex;gap:3px;width:74px;height:84px;padding:5px;border:3px solid var(--ec);border-radius:7px;box-sizing:border-box}
+.elv .ed i{flex:1;border-radius:2px;border:1px solid var(--ec);background:color-mix(in srgb,var(--ec) 16%,transparent)}
+.elv.e-rep .ed::after{content:'';position:absolute;inset:5px;background:linear-gradient(to top left,transparent calc(50% - 2px),var(--ec) calc(50% - 2px),var(--ec) calc(50% + 2px),transparent calc(50% + 2px))}
+.elv .ed b{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:var(--ec);color:#fff;font-size:15px;line-height:24px;text-align:center}
+.elv .en{font-size:15px;font-weight:800}.elv small{font-size:11px;color:var(--muted);text-align:center;line-height:1.3}
+.elv.e-rep small{color:var(--st-inf);font-weight:700}
+@media(max-width:899px){.elrow{gap:10px 8px}.elv{width:80px}.elv .es,.elv .ed{width:64px}.elv .ed{height:72px}}
 </style>
