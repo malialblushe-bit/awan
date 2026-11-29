@@ -1413,6 +1413,25 @@ t('إيقاف الطلب: مالك الخدمة يوقف طلباً غير صح�
   throws(`apiEngAct('${engTok}', '${id}', 'unstop', {})`, 'ليس موقوفاً');
 });
 
+t('الجدولة تسري من شهر: الأشهر الماضية بقيمها، والتعديل المستقبلي لا يمس الشهر الحالي، ومشرف النظام يعدّل', () => {
+  const cur = run(`Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM')`);
+  const prev = run(`(function (m) { var y = +m.slice(0, 4), n = +m.slice(5, 7) - 1; if (n < 1) { n = 12; y--; } return y + '-' + (n < 10 ? '0' : '') + n; })('${cur}')`);
+  const next = run(`(function (m) { var y = +m.slice(0, 4), n = +m.slice(5, 7) + 1; if (n > 12) { n = 1; y++; } return y + '-' + (n < 10 ? '0' : '') + n; })('${cur}')`);
+  run(`apiPestSchedule('${adminTok}', '${HID}', { 'غرف النزلاء': { pm: 2 } }, '${cur}')`);
+  run(`Db.update('PestSchedule', '${HID}|غرف النزلاء', { from: '${prev}', hist: '[]' })`);   // كأن قيمة 2 سرت من الشهر الماضي
+  run(`apiPestSchedule('${adminTok}', '${HID}', { 'غرف النزلاء': { pm: 1 } }, '${cur}')`);
+  eq(run(`Ops.quotas('${HID}')['غرف النزلاء']`), 1, 'الحالي 1');
+  eq(run(`Ops.quotas('${HID}', '${prev}')['غرف النزلاء']`), 2, 'الشهر الماضي بقيمته');
+  run(`apiPestSchedule('${adminTok}', '${HID}', { 'غرف النزلاء': { pm: 3 } }, '${next}')`);
+  eq(run(`Ops.quotas('${HID}')['غرف النزلاء']`), 1, 'التعديل القادم لا يمس الشهر الحالي');
+  eq(run(`Ops.quotas('${HID}', '${next}')['غرف النزلاء']`), 3);
+  eq(run(`Ops.quotas('${HID}', '${prev}')['غرف النزلاء']`), 2);
+  throws(`apiPestSchedule('${adminTok}', '${HID}', { 'غرف النزلاء': { pm: 1 } }, '${prev}')`, 'الأشهر الماضية');
+  run(`apiPestSchedule('${adminTok}', '${HID}', { 'غرف النزلاء': { pm: 1 } }, '${cur}')`);   // إلغاء المجدول: يعود 1 من الآن
+  eq(run(`Ops.quotas('${HID}', '${next}')['غرف النزلاء']`), 1, 'المجدول استُبدل');
+  eq(run(`Ops.quotas('${HID}', '${prev}')['غرف النزلاء']`), 2);
+});
+
 t('لا طلب مكرر: الطلب على مصعد أو موقع له طلب مفتوح يُضاف إليه التوصيف ولا يُنشأ جديد، والاحتجاز يرفعه طارئاً؛ وسجلات المصاعد', () => {
   const H = run(`Orders.hotelByCode('WARIF2').hotel_id`);
   run(`(function () { var d; while ((d = Orders.dupOpen('${H}', 'el', '', '', 'مصعد التكرار'))) Db.update('WorkOrders', d.wo_id, { status: 'closed', closed_at: new Date() }); })()`);

@@ -4,7 +4,7 @@
  * كل عمود: [الاسم، الوصف].
  */
 
-var SCHEMA_VERSION = 45;
+var SCHEMA_VERSION = 46;
 
 /** رابط تطبيق الويب الثابت (يُملأ بعد أول نشر) */
 var WEB_URL = 'https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec';
@@ -185,7 +185,8 @@ var SCHEMA = [
 
   { name: 'PestSchedule', cols: [
     ['key', 'الفندق|نوع المرفق'], ['hotel_id', 'الفندق'], ['ftype', 'نوع المرفق'], ['every_days', 'الرش كل (يوم)'],
-    ['per_month', 'مرات في الشهر عند الإتاحة (غرف النزلاء): الرش عند «متاحة للرش» والتعثر بنهاية الشهر']] },
+    ['per_month', 'مرات في الشهر عند الإتاحة (غرف النزلاء): الرش عند «متاحة للرش» والتعثر بنهاية الشهر'],
+    ['from', 'تسري القيمة الحالية من شهر (yyyy-MM)'], ['hist', 'القيم السابقة [{until: آخر شهر سرت فيه, every_days, per_month, by, at}]']] },
 
   { name: 'Evaluations', cols: [
     ['eval_id', 'المعرّف'], ['con_id', 'المتعهد'], ['type', 'النوع'], ['hotel_ids', 'الفنادق'], ['from', 'من'], ['to', 'إلى'],

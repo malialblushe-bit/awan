@@ -251,15 +251,35 @@ var Ops = (function () {
     var n = r ? Number(r.every_days) : 0;
     return n >= 1 ? Math.min(TRAP_MAX, n) : TRAP_MAX;
   }
-  function schedule(hotelId) {
-    var out = {};
-    Db.all('PestSchedule', function (r) { return r.hotel_id === hotelId && r.ftype !== TRAP_KEY; }).forEach(function (r) { out[r.ftype] = Number(r.every_days) || 0; });
+  // الجدولة تسري من شهر (قرار صاحب المشروع 29 نوفمبر، كأسعار العقد): القيمة الحالية من Schedule.from، والسابقة في hist بآخر شهر سرت فيه
+  function parse_(v, def) { if (!v) return def; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch (e) { return def; } }
+  function curMon_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM'); }
+  function prevMon_(m) { var y = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)) - 1; if (n < 1) { n = 12; y--; } return y + '-' + (n < 10 ? '0' : '') + n; }
+  /** قيمة صف الجدولة في شهر: الحالية إن سرت، وإلا السابقة التي تغطيه */
+  function schedAt_(r, mon) {
+    var from = monStr_(r.from);
+    if (!from || mon >= from) return { every: Number(r.every_days) || 0, pm: Number(r.per_month) || 0 };
+    var h = parse_(r.hist, []).filter(function (x) { return x && x.until >= mon; }).sort(function (a, b) { return a.until < b.until ? -1 : 1; })[0];
+    return h ? { every: Number(h.every_days) || 0, pm: Number(h.per_month) || 0 } : { every: 0, pm: 0 };
+  }
+  function schedule(hotelId, mon) {
+    var out = {}; mon = mon || curMon_();
+    Db.all('PestSchedule', function (r) { return r.hotel_id === hotelId && r.ftype !== TRAP_KEY; }).forEach(function (r) { var v = schedAt_(r, mon); if (!v.pm) out[r.ftype] = v.every; });
     return out;
   }
   /** غرف النزلاء: عدد مرات الرش في الشهر عند الإتاحة (بدل الدورية بالأيام) */
-  function quotas(hotelId) {
+  function quotas(hotelId, mon) {
+    var out = {}; mon = mon || curMon_();
+    Db.all('PestSchedule', function (r) { return r.hotel_id === hotelId && r.ftype !== TRAP_KEY; }).forEach(function (r) { var v = schedAt_(r, mon); if (v.pm > 0) out[r.ftype] = v.pm; });
+    return out;
+  }
+  /** للواجهة: من أي شهر تسري كل قيمة، وما كانت عليه قبل */
+  function schedMeta(hotelId) {
     var out = {};
-    Db.all('PestSchedule', function (r) { return r.hotel_id === hotelId && Number(r.per_month) > 0; }).forEach(function (r) { out[r.ftype] = Number(r.per_month); });
+    Db.all('PestSchedule', function (r) { return r.hotel_id === hotelId && r.ftype !== TRAP_KEY; }).forEach(function (r) {
+      var h = parse_(r.hist, []).sort(function (a, b) { return a.until < b.until ? 1 : -1; })[0];
+      out[r.ftype] = { from: monStr_(r.from), every: Number(r.every_days) || 0, pm: Number(r.per_month) || 0, prev: h ? { until: h.until, every: Number(h.every_days) || 0, pm: Number(h.per_month) || 0 } : null };
+    });
     return out;
   }
   function monthStart_() { var d = Utilities.formatDate(new Date(), TZ, 'yyyy-MM') + '-01T00:00:00'; return new Date(d + '+03:00').getTime(); }
@@ -347,7 +367,7 @@ var Ops = (function () {
 
   function pestBoot(hotelIds) {
     var out = {};
-    hotelIds.forEach(function (hid) { out[hid] = { floors: pestState(hid), schedule: schedule(hid), quota: quotas(hid), traps: trapsOf(hid), trapLog: trapLog(hid), trapEvery: trapEvery(hid) }; });
+    hotelIds.forEach(function (hid) { out[hid] = { floors: pestState(hid), schedule: schedule(hid), quota: quotas(hid), schedMeta: schedMeta(hid), traps: trapsOf(hid), trapLog: trapLog(hid), trapEvery: trapEvery(hid) }; });
     var since = Date.now() - 60 * 864e5;
     return { hotels: out, flags: flagsOf(hotelIds, since), logs: logsOf(hotelIds, since), finds: FIND, trapKinds: TRAP_KINDS };
   }
@@ -508,9 +528,13 @@ var Ops = (function () {
   }
 
   /** مدير الإشراف: دورية الرش لكل نوع مرفق. rows: {ftype: days} */
-  function saveSchedule(s, hotelId, rows) {
+  function saveSchedule(s, hotelId, rows, from) {
     if (s.role !== 'supmgr' && s.role !== 'admin') throw new Error('الجدولة لمدير الإشراف.');
     if (supHotels(s).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
+    var cur = curMon_(); from = monStr_(from) || cur;
+    if (!/^\d{4}-\d{2}$/.test(from)) throw new Error('اختر الشهر الذي يسري منه التعديل.');
+    if (from < cur) throw new Error('الأشهر الماضية أُغلقت بقيمها: اختر هذا الشهر أو ما بعده.');
+    var me = (Db.get('Users', s.id) || {}).name || s.id, at = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
     if (rows && rows[TRAP_KEY] !== undefined) {
       var tv = String(rows[TRAP_KEY]).trim(), tn = tv === '' ? TRAP_MAX : Number(tv);
       if (isNaN(tn) || tn < 1 || tn > TRAP_MAX || Math.floor(tn) !== tn) throw new Error('دورية فحص المصائد من يوم إلى ' + TRAP_MAX + ' أيام.');
@@ -523,8 +547,16 @@ var Ops = (function () {
       if (isQ && (isNaN(n) || n < 0 || n > 31)) throw new Error('مرات الرش في الشهر بين 1 و31، أو فارغة: ' + ft);
       if (!isQ && (isNaN(n) || n < 0 || n > 365)) throw new Error('الدورية بالأيام بين 1 و365، أو فارغة لغير المجدول: ' + ft);
       var key = hotelId + '|' + ft, rec = isQ ? { every_days: 0, per_month: n } : { every_days: n, per_month: 0 };
-      if (Db.find('PestSchedule', function (r) { return r.key === key; })) Db.update('PestSchedule', key, rec);
-      else { rec.key = key; rec.hotel_id = hotelId; rec.ftype = ft; Db.insert('PestSchedule', rec); }
+      var old = Db.find('PestSchedule', function (r) { return r.key === key; });
+      if (old) {
+        if ((Number(old.every_days) || 0) === rec.every_days && (Number(old.per_month) || 0) === rec.per_month) return;   // بلا تغيير
+        var ofrom = monStr_(old.from), hist = parse_(old.hist, []), until = prevMon_(from);
+        // القيمة القائمة تبقى سارية حتى الشهر السابق لـ «يسري من»؛ وتعديل مجدول لم يسرِ بعد يُستبدل
+        hist = hist.filter(function (x) { return x && x.until < from; });
+        if (!ofrom || ofrom <= until) hist.push({ until: until, every_days: Number(old.every_days) || 0, per_month: Number(old.per_month) || 0, by: me, at: at });
+        rec.hist = JSON.stringify(hist); rec.from = from;
+        Db.update('PestSchedule', key, rec);
+      } else { rec.key = key; rec.hotel_id = hotelId; rec.ftype = ft; rec.from = from; rec.hist = '[]'; Db.insert('PestSchedule', rec); }
     });
   }
 
@@ -592,7 +624,7 @@ var Ops = (function () {
     } else if (con.type === 'pc') {
       var expS = 0, gotS = 0;
       hotelIds.forEach(function (h) {
-        var sch = schedule(h), sprays = {}, hd = cdays(h);
+        var sch = schedule(h, String(to).slice(0, 7) < curMon_() ? String(to).slice(0, 7) : curMon_()), sprays = {}, hd = cdays(h);
         Db.all('PestLogs', function (l) { return l.hotel_id === h && l.kind === 'spray' && l.status !== 'rejected' && inR(l.at); }).forEach(function (l) { okZones_(l).forEach(function (z) { sprays[z] = (sprays[z] || 0) + 1; }); });
         var floors = {}; Db.all('Floors', function (f) { return f.hotel_id === h; }).forEach(function (f) { floors[f.floor_id] = f; });
         Db.all('Rooms', function (r) { return r.hotel_id === h; }).forEach(function (r) {
@@ -612,10 +644,10 @@ var Ops = (function () {
         return n;
       };
       hotelIds.forEach(function (h) {
-        var qt = quotas(h); if (!Object.keys(qt).length) return;
-        var zt = {}, floors = {}; Db.all('Floors', function (f) { return f.hotel_id === h; }).forEach(function (f) { floors[f.floor_id] = f; });
-        Db.all('Rooms', function (r) { return r.hotel_id === h; }).forEach(function (r) { var t = r.ftype || (isFacility_(r, floors[r.floor_id]) ? '' : GUEST); if (qt[t]) zt[r.room_id] = Number(qt[t]) || 0; });
-        var rooms = Object.keys(zt); if (!rooms.length) return;
+        // نصيب كل غرفة بقيمة الجدولة السارية في كل شهر (يسري من)
+        var rt = {}, floors = {}; Db.all('Floors', function (f) { return f.hotel_id === h; }).forEach(function (f) { floors[f.floor_id] = f; });
+        Db.all('Rooms', function (r) { return r.hotel_id === h; }).forEach(function (r) { rt[r.room_id] = r.ftype || (isFacility_(r, floors[r.floor_id]) ? '' : GUEST); });
+        var rooms = Object.keys(rt); if (!rooms.length) return;
         var cnt = {};
         Db.all('PestLogs', function (l) { return l.hotel_id === h && l.kind === 'spray' && l.status !== 'rejected' && inR(l.at); }).forEach(function (l) {
           var m = Utilities.formatDate(new Date(ms(l.at)), TZ, 'yyyy-MM'); okZones_(l).forEach(function (z) { var k = z + '|' + m; cnt[k] = (cnt[k] || 0) + 1; });
@@ -625,7 +657,8 @@ var Ops = (function () {
           m1 = new Date(Utilities.formatDate(m1, TZ, 'yyyy-MM') + '-01T00:00:00+03:00').getTime() - 1;
           var fr = cov(h, Math.max(a, m0), Math.min(b, m1)) / ((m1 + 1 - m0) / 864e5);
           if (fr <= 0) continue;
-          rooms.forEach(function (r) { var e = zt[r] * Math.min(1, fr); qExp += e; qGot += Math.min(e, cnt[r + '|' + mq] || 0); });
+          var qm = quotas(h, mq); if (!Object.keys(qm).length) continue;
+          rooms.forEach(function (r) { var pq = Number(qm[rt[r]]) || 0; if (!pq) return; var e = pq * Math.min(1, fr); qExp += e; qGot += Math.min(e, cnt[r + '|' + mq] || 0); });
         }
       });
       V.quota = qExp ? Math.min(100, pct_(qGot, qExp)) : null; N.quota = Math.round(qExp);
@@ -727,7 +760,7 @@ var Ops = (function () {
   /** تقرير إتمام المكافحة الشهري: كل منطقة مكتملة أو لا (الغرف بنصيبها الشهري، والمرافق برشات دوريتها)، غرف وجدول مرافق */
   function completion(scope, conId, hotelId, month) {
     var S = monthScope_(scope, conId, hotelId, month), hid = S.hotelId;
-    var sch = schedule(hid), qt = quotas(hid), ratio = S.days / S.mDays;
+    var sch = schedule(hid, month), qt = quotas(hid, month), ratio = S.days / S.mDays;
     var floors = Db.all('Floors', function (f) { return f.hotel_id === hid; }).sort(function (x, y) { return Number(x.sort) - Number(y.sort); });
     var rooms = Db.all('Rooms', function (r) { return r.hotel_id === hid; });
     var got = {}, lastAt = {}, sp = {};
@@ -862,7 +895,7 @@ var Ops = (function () {
   return {
     statement: statement, completion: completion, trapReport: trapReport, pcReject: pcReject, pcCA: pcCA, cancelMany: cancelMany, team: team, setTeam: setTeam, pestMsg: pestMsg, pestMsgDone: pestMsgDone, pestMsgs: pestMsgs, CASE_TYPES: CASE_TYPES, expireReady: expireReady, ratesDue: ratesDue, rate: rate, reportsDue: reportsDue, pcReport: pcReport, geoCheck: geoCheck, parseGeo: parseGeo, hasGeo: hasGeo_, supHotels: supHotels,
     waLogin: waLogin, waBoot: waBoot, waSubmit: waSubmit, waVisits: waVisits, waReject: waReject, waContract: waContract,
-    pestBoot: pestBoot, pestState: pestState, flag: flag, reqFlag: reqFlag, cancelFlag: cancelFlag, log: log, trap: trap, saveSchedule: saveSchedule, setZoneType: setZoneType,
+    pestBoot: pestBoot, pestState: pestState, quotas: quotas, schedule: schedule, flag: flag, reqFlag: reqFlag, cancelFlag: cancelFlag, log: log, trap: trap, saveSchedule: saveSchedule, setZoneType: setZoneType,
     metrics: metrics, evalPreview: evalPreview, evalIssue: evalIssue, evalList: evalList, canEval: canEval_, FIND: FIND, TRAP_KINDS: TRAP_KINDS
   };
 })();

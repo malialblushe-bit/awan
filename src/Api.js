@@ -1819,7 +1819,7 @@ function apiPestFlagCancelMany(token, hotelId, zones, kind) { return sup_(token,
 function apiPcCA(token, logId, d) { return sup_(token, ['supmgr', 'admin'], function (s) { Ops.pcCA(s, logId, d || {}); }); }
 function apiSupCAVerify(token, caId, action, note) { return sup_(token, ['supmgr', 'admin'], function (s) { Quality.verify(s, caId, action, note); }); }
 function apiPestFlagCancel(token, flagId) { return sup_(token, null, function (s) { Ops.cancelFlag(s, flagId); }); }
-function apiPestSchedule(token, hotelId, rows) { return sup_(token, ['supmgr'], function (s) { Ops.saveSchedule(s, hotelId, rows); }); }
+function apiPestSchedule(token, hotelId, rows, from) { return sup_(token, ['supmgr', 'admin'], function (s) { Ops.saveSchedule(s, hotelId, rows, from); }); }
 function apiPestZoneType(token, hotelId, zoneIds, ftype) { return sup_(token, ['supmgr'], function (s) { Ops.setZoneType(s, hotelId, zoneIds, ftype); }); }
 function apiSupAddZone(token, hotelId, floorId, name, ftype) {
   return sup_(token, ['supmgr'], function (s) {
