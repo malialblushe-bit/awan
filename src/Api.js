@@ -440,7 +440,7 @@ function engBoot_raw(s) {
       var cons = {};
       ['ac', 'el'].forEach(function (t) {
         var c = Orders.activeContract(id, t);
-        if (c) cons[t] = { name: (R.cons[c.con_id] || {}).name || '', resp: Number(c.resp_normal) || null, urgent: Number(c.resp_urgent) || null, prices: pricesOf_(c), services: t === 'ac' ? svcOf_(c) : [] };
+        if (c) cons[t] = { name: (R.cons[c.con_id] || {}).name || '', resp: Number(c.resp_normal) || null, urgent: Number(c.resp_urgent) || null, prices: pricesOf_(c), services: t === 'ac' ? svcOf_(c) : [], pm: t === 'el' ? (Number(c.pm_per_month) || 0) : 0 };
       });
       return { id: id, name: h.name, brand: h.brand || 'nawazi', kind: siteKind_(h), floors: floorsOf_(id), elevators: elevatorsOf_(id), cons: cons };
     }),

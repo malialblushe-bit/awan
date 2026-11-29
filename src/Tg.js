@@ -42,6 +42,7 @@ var Tg = (function () {
     return '🔔 <b>طلب تكييف</b> · <code>' + o.wo_id + '</code>\n' +
       '📍 ' + esc_(v.loc) + '\n' +
       '📝 ' + esc_(v.title) + (o.description && o.description !== v.title ? ' · ' + esc_(o.description) : '') + '\n' +
+      (v.rem ? '🔔 <b>تذكير ×' + v.rem + '</b>: رُفع على هذا الموقع مرة أخرى\n' : '') +
       '👤 ' + esc_(o.requester || 'المهندس') + ' · ' + hm_(o.created_at) + (resp ? ' · الاستجابة خلال ' + resp : '') + (v.con ? '\n🏢 ' + esc_(v.con) : '') + '\n\n' +
       '<b>' + st + '</b>';
   }

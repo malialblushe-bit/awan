@@ -1423,6 +1423,17 @@ t('لا طلب مكرر: الطلب على مصعد أو موقع له طلب م
   eq(run(`Orders.truthy(Db.get('WorkOrders', '${a.id}').trapped)`), true, 'الاحتجاز يرفعه طارئاً');
   const c = run(`apiReqSubmit('WARIF2', { type: 'el', equip: 'مصعد التكرار', symptom: 'صوت مرتفع', name: 'أحمد' })`); eq(c.id, a.id);
   eq(String(run(`Db.get('WorkOrders', '${a.id}').description`)).split('➕').length - 1, 1, 'التوصيف المكرر لا يُضاف مرتين');
+  // التكرار بالنص نفسه يُسجَّل تذكيراً، والعدد يظهر في العرض (قرار 29 نوفمبر)
+  eq(String(run(`Db.get('WorkOrders', '${a.id}').description`)).split('🔔 تذكير').length - 1, 1, 'التذكير مسجّل');
+  eq(c.dup.reminder, 2, 'عدد التكرارات');
+  eq(run(`Orders.view(Orders.refs(), Db.get('WorkOrders', '${a.id}'), false).rem`), 2);
+  // غرفة النزلاء تُطابق برقمها ولو اختير دور آخر
+  const gr = run(`(function () { var fl = {}; Db.all('Floors', function (f) { return f.hotel_id === '${H}'; }).forEach(function (f) { fl[f.floor_id] = f; }); var c = {}; var rs = Db.all('Rooms', function (r) { return r.hotel_id === '${H}' && !isFacility_(r, fl[r.floor_id]); }); rs.forEach(function (r) { c[r.number] = (c[r.number] || 0) + 1; }); var r = rs.filter(function (x) { return c[x.number] === 1; })[0]; var other = Object.keys(fl).filter(function (k) { return k !== r.floor_id; })[0]; return { room: String(r.number), floor: r.floor_id, other: other }; })()`);
+  run(`(function () { var d; while ((d = Orders.dupOpen('${H}', 'ac', '${gr.floor}', '${gr.room}', ''))) Db.update('WorkOrders', d.wo_id, { status: 'closed', closed_at: new Date() }); })()`);
+  const g1 = run(`apiReqSubmit('WARIF2', { type: 'ac', floor_id: '${gr.floor}', room: '${gr.room}', symptom: 'لا يبرد', name: 'أحمد' })`);
+  const g2 = run(`apiReqSubmit('WARIF2', { type: 'ac', floor_id: '${gr.other}', room: '${gr.room}', symptom: 'لا يبرد', name: 'سارة' })`);
+  eq(g2.id, g1.id, 'الغرفة نفسها برقمها');
+  run(`Db.update('WorkOrders', '${g1.id}', { status: 'closed', closed_at: new Date() })`);
   const r = run(`apiRecElev('${engTok}', '${H}', '${yesterday}', '${nextYear}')`);
   if (!Array.isArray(r.elevators) || !r.elevators.length) throw new Error('elevators');
   if (!Array.isArray(r.parts)) throw new Error('parts');

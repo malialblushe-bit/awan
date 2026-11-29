@@ -1,4 +1,6 @@
 /** الاستبدال الرئيسي للتكييف بعرض سعر وقرار المهندس: اسم الخدمة في الكشف لكل نوع */
+/** عدد التكرارات المسجّلة على الطلب: أسطر «➕» و«🔔 تذكير» في وصفه */
+function remOf_(d) { return String(d || '').split('\n').filter(function (l) { return /^(➕|🔔)/.test(l.trim()); }).length; }
 var REPL_ = { comp: 'استبدال كمبروسر', unit: 'تغيير وحدة خارجية' };
 function replKind_(v) { return v === 'unit' || v === REPL_.unit ? 'unit' : 'comp'; }
 
@@ -609,22 +611,30 @@ var Orders = (function () {
     var nr = function (x) { return String(x || '').replace(/[\s-]/g, '').toUpperCase(); }, eq = String(equip || '').split('، ').filter(String);
     if (type === 'el' && !eq.length) return null;
     if (type === 'ac' && (!floorId || !nr(room))) return null;
+    // غرفة النزلاء برقمها في الفندق ولو اختلف الدور (رقمها لا يتكرر)، والمرافق بالدور والاسم («ممر» يتكرر في كل دور)
+    var byNum = false;
+    if (type === 'ac') {
+      var fl = {}; Db.all('Floors', function (f) { return f.hotel_id === hotelId; }).forEach(function (f) { fl[f.floor_id] = f; });
+      var gr = Db.all('Rooms', function (r) { return r.hotel_id === hotelId && nr(r.number) === nr(room) && !isFacility_(r, fl[r.floor_id]); });
+      byNum = gr.length === 1;
+    }
     return Db.all('WorkOrders', function (o) {
       if (o.hotel_id !== hotelId || o.type !== type || OPEN.indexOf(o.status) === -1 || o.kind === 'periodic' || o.kind === 'project') return false;
       if (type === 'el') return String(o.equip || '').split('، ').some(function (e) { return eq.indexOf(e) !== -1; });
-      return o.floor_id === floorId && nr(o.room) === nr(room);
+      return (byNum || o.floor_id === floorId) && nr(o.room) === nr(room);
     }).sort(function (a, b) { return ms(a.created_at) - ms(b.created_at); })[0] || null;
   }
   /** يضيف التوصيف الجديد إلى الطلب السابق باسم الرافع ووقته (والاحتجاز يرفعه طارئاً)، ولا يُنشئ طلباً */
   function addToDup(o, who, symptom, desc, trapped, photos) {
     var txt = [String(symptom || '').trim(), String(desc || '').trim()].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' · ');
-    var patch = {}, t = now_();
-    if (txt && String(o.symptom || '') !== txt && String(o.description || '').indexOf(txt) === -1)
-      patch.description = (String(o.description || '').trim() ? String(o.description).trim() + '\n' : '') + '➕ ' + Utilities.formatDate(t, 'Asia/Riyadh', 'dd/MM HH:mm') + ' · ' + who + ': ' + txt;
+    var patch = {}, t = now_(), when = Utilities.formatDate(t, 'Asia/Riyadh', 'dd/MM HH:mm'), prev = String(o.description || '').trim();
+    // كل تكرار يُسجَّل تذكيراً على الطلب نفسه (قرار صاحب المشروع 29 نوفمبر): التوصيف الجديد «➕»، والنص نفسه «🔔 تذكير»
+    var isNew = txt && String(o.symptom || '') !== txt && prev.indexOf(txt) === -1;
+    patch.description = (prev ? prev + '\n' : '') + (isNew ? '➕ ' + when + ' · ' + who + ': ' + txt : '🔔 تذكير · ' + when + ' · ' + who);
     if (trapped && !truthy(o.trapped)) { patch.trapped = true; patch.priority = 'urgent'; }
     if (photos && photos.length) patch.photos = csv(o.photos).concat(photos).join(',');
-    if (Object.keys(patch).length) { Db.update('WorkOrders', o.wo_id, patch); log_(o.wo_id, who, 'dup', o.status, o.status, txt); }
-    return { id: o.wo_id, dup: { id: o.wo_id, status: o.status, added: !!patch.description, trapped: !!patch.trapped } };
+    Db.update('WorkOrders', o.wo_id, patch); log_(o.wo_id, who, 'dup', o.status, o.status, txt || 'تذكير');
+    return { id: o.wo_id, dup: { id: o.wo_id, status: o.status, added: !!isNew, reminder: remOf_(patch.description), trapped: !!patch.trapped } };
   }
 
   function engCreate(s, d) {
@@ -706,7 +716,7 @@ var Orders = (function () {
       con_id: o.con_id, con: c.name || '', status: st, priority: o.priority,
       floor_id: o.floor_id, room: String(o.room || ''), equip: o.equip || '', loc: loc(R, o),
       units: room ? csv(room.ac_units) : [], symptom: o.symptom || '', title: o.symptom || (o.kind === 'report' ? 'تقرير فني' : 'طلب صيانة'),
-      trapped: truthy(o.trapped), requester: o.requester || '', description: o.description || '', acts: o.type === 'pj' ? parse_(o.acts, null) : undefined, pj: o.type === 'pj' ? pjInfo_(R, o, forCon) : undefined,
+      trapped: truthy(o.trapped), rem: remOf_(o.description), requester: o.requester || '', description: o.description || '', acts: o.type === 'pj' ? parse_(o.acts, null) : undefined, pj: o.type === 'pj' ? pjInfo_(R, o, forCon) : undefined,
       photos: csv(o.photos), reports: reports, quote: forCon ? '' : (o.quote || ''),
       decision: o.decision || '', decision_note: o.decision_note || '', note: note,
       reject_reason: (o.status === 'in_progress' || o.status === 'rejected') ? (o.reject_reason || '') : '',
