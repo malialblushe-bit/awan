@@ -1,5 +1,6 @@
 <style>
 .zmap{display:flex;flex-direction:column;gap:10px}
+.zmap.fit{flex-direction:row;flex-wrap:wrap;align-items:flex-start}.zmap.fit>.zfl{flex:0 1 auto;max-width:100%}.zmap.fit>.card{flex:1 1 100%}
 .zfl{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .zfl h4{margin:0 0 8px;font-size:14px;color:var(--navy)}
 .zgrid{display:flex;flex-wrap:wrap;gap:6px}
@@ -200,10 +201,11 @@ var Z={
  tfilters:function(cur,fn,st){var o=Z.topts(st),n={all:0,late:0,ok:0,none:0},k2={late:'due',ok:'ok',none:'none'};st.floors.forEach(function(fl){if(Z.tw&&fl.tower!==(Z.tw==='-'?'':Z.tw))return;fl.zones.forEach(function(z){n.all++;['late','ok','none'].forEach(function(k){if(o.filt(z,k))n[k]++})})});cur=cur||'all';
   var b=function(k,l,sw){var on=cur===k,c=n[k];return '<button class="zf'+(on?' on':'')+(!c&&k!=='all'?' zero':'')+'" aria-pressed="'+on+'" onclick="'+fn+'(\''+(on&&k!=='all'?'all':k)+'\')">'+(sw?'<i class="zs-'+k2[k]+'"></i>':'')+l+'<b>'+c+'</b></button>'};
   return '<div class="zfs" role="group" aria-label="تصفية المصائد">'+b('all','الكل')+Z.TST.map(function(x){return b(x[0],x[1],1)}).join('')+'</div>'},
- map:function(st,sel,onTap,f,o){var h='<div class="zmap">',any=false,tm=(o&&o.m)||Z.tmap(st),cls=(o&&o.cls)||Z.cls,tag=(o&&o.tag)||Z.tag,filt=(o&&o.filt)||Z.filt;
-  st.floors.forEach(function(fl){if(Z.tw&&fl.tower!==(Z.tw==='-'?'':Z.tw))return;var zs=fl.zones.filter(function(z){return filt(z,f)});if(!zs.length)return;any=true;
+ map:function(st,sel,onTap,f,o){var h='<div class="zmap">',any=false,cut=false,tm=(o&&o.m)||Z.tmap(st),cls=(o&&o.cls)||Z.cls,tag=(o&&o.tag)||Z.tag,filt=(o&&o.filt)||Z.filt;
+  st.floors.forEach(function(fl){if(Z.tw&&fl.tower!==(Z.tw==='-'?'':Z.tw))return;var zs=fl.zones.filter(function(z){return filt(z,f)});if(zs.length<fl.zones.length)cut=true;if(!zs.length)return;any=true;
    h+='<div class="zfl"><h4>'+esc(fl.label)+' <span class="small muted" style="font-weight:600">· '+zs.length+'</span></h4><div class="zgrid">'+zs.map(function(z){var t=tm[z.id],g=tag(z);return '<button class="zc '+cls(z)+(z.fac?' fac':'')+((sel||{})[z.id]?' sel':'')+'" data-nt="1" onclick="'+onTap+'(\''+z.id+'\')">'+esc(z.name)+(t||g?'<small>'+(t?'<i class="ztrap'+(t.late?' late':'')+'" title="'+T('مصيدة')+'">'+Z.TICO+(t.n>1?t.n:'')+'</i>':'')+(g||'')+'</small>':'')+'</button>'}).join('')+'</div></div>'});
   if(!any)h+='<div class="card muted" style="text-align:center">لا مناطق بهذا التصفية.</div>';
+  if(cut&&any)h=h.replace('<div class="zmap">','<div class="zmap fit">');   // مع التصفية: البطاقات بحجم محتواها متجاورة (قرار صاحب المشروع 29 نوفمبر)
   return h+'</div>'},
  find:function(st,id){var o=null;st.floors.forEach(function(fl){fl.zones.forEach(function(z){if(z.id===id){o=z;o.floor=fl.label}})});return o},
  info:function(z){var nx=z.due;if(z.quota)return '<div class="kv"><div><span>النوع</span><b>'+esc(z.ftype)+'</b></div><div><span>هذا الشهر</span><b style="color:'+(z.monthN>=z.quota?'#245244':'inherit')+'">'+z.monthN+' من '+z.quota+'</b></div><div><span>آخر رش</span><b>'+(z.last?dmy(z.last):'—')+'</b></div><div><span>الرش</span><b>عند «متاحة للرش»</b></div></div>';return '<div class="kv"><div><span>النوع</span><b>'+esc(z.ftype||'غير محدد')+'</b></div><div><span>آخر رش</span><b>'+(z.last?dmy(z.last):'—')+'</b></div><div><span>الدورية</span><b>'+(z.every?'كل '+z.every+' يوماً':'غير مجدولة')+'</b></div><div><span>الموعد التالي</span><b style="color:'+(z.overdue?'#8E3A2E':'inherit')+'">'+(z.every?(z.overdue?'مستحق الآن':dmy(nx)):'—')+'</b></div></div>'},

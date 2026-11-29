@@ -600,7 +600,7 @@ Z.prioN=function(st){var n={all:0,inf:0,carry:0,late:0,ids:[]};st.floors.forEach
   Z.prioOn=!!SV.prio;var h;try{h=pv()}finally{Z.prioOn=false}
   var n=Z.prioN(st),can=!(SV.ro&&!SV.b.canFlag);
   var bar='<div class="card mc-prio'+(SV.prio?' on':'')+'"><div class="row" style="flex-wrap:wrap;gap:8px"><button class="tgl'+(SV.prio?' on':'')+'" aria-pressed="'+!!SV.prio+'" onclick="SV.prio=!SV.prio;render()"><i></i>'+T('أولوية الرش')+' <b>'+n.all+'</b></button>'+(SV.prio&&n.all&&can?'<button class="btn btn-o sm" onclick="SV.prioSel()">'+F('تحديدها للإتاحة ({0})',n.all)+'</button>':'')+'</div>'+(SV.prio?'<p class="small" style="margin:6px 0 0;color:var(--ink2)">'+F('الذهبي = ابدأ بها: إصابة مفتوحة {0} · لم تكتمل في إغلاق الشهر السابق {1} · متأخرة عن دوريتها {2}',n.inf,n.carry,n.late)+'</p>':'')+'</div>';
-  var i=h.indexOf('<div class="zmap">');return i<0?h:h.slice(0,i)+bar+h.slice(i)};
+  var i=h.indexOf('<div class="zmap');return i<0?h:h.slice(0,i)+bar+h.slice(i)};
  SV.prioSel=function(){var st=SV.b.pest.hotels[SV.hid()],n=Z.prioN(st);SV.multi=true;SV.sel={};n.ids.forEach(function(id){SV.sel[id]=1});render()}})();
 // ── حالة المبنى (قرار صاحب المشروع 29 نوفمبر): تبويب في الخدمات الفنية، صورة المبنى الآن من الطلبات المحمّلة أصلاً بلا إدخال ولا قراءة جديدة
 //    المصاعد: يعمل (أخضر) · يعمل وفيه طلب مفتوح (ذهبي) · متوقف أو احتجاز (أحمر) · التكييف: سليم · عطل مفتوح · بانتظار استبدال رئيسي
