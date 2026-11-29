@@ -1560,6 +1560,16 @@ function apiAdmListAct(token, id, action, d) {
       Db.all('Lists', function (x) { return x.list === l.list && x.status === 'active'; }).forEach(function (x) { max = Math.max(max, Number(x.sort) || 0); });
       Db.update('Lists', id, { ar: ar, en: en, status: 'active', orig: ar !== String(l.ar) ? l.ar : '', sort: max + 1 });
     } else if (action === 'merge') {
+      // الدمج في خدمة من خدمات عقود التكييف ليست بنداً عاماً بعد (بلاغ 29 نوفمبر: بند ناقص من قائمة الدمج): يُنشأ بندها ثم يُدمج فيه
+      if (String(d.into || '').indexOf('svc:') === 0) {
+        var nm = String(d.into).slice(4).trim(), nk = svcNorm_(nm), enN = '';
+        if (!nm) throw new Error('اختر البند الذي تدمجه فيه.');
+        Orders.refs().contracts.forEach(function (c) { if (c.type === 'ac') svcOf_(c).forEach(function (x) { if (svcNorm_(x.ar) === nk && x.en) enN = x.en; }); });
+        var ex = Db.find('Lists', function (x) { return x.status === 'active' && x.list === l.list && (x.type === l.type || x.type === 'all') && svcNorm_(x.ar) === nk; });
+        if (!ex) { var mx = 0; Db.all('Lists', function (x) { return x.list === l.list && x.status === 'active'; }).forEach(function (x) { mx = Math.max(mx, Number(x.sort) || 0); });
+          d.into = Db.insert('Lists', { type: l.type, list: l.list, ar: nm, en: enN, status: 'active', created_by: 'system', sort: mx + 1 }).item_id; }
+        else d.into = ex.item_id;
+      }
       var into = Db.get('Lists', d.into);
       if (!into || into.status !== 'active' || into.list !== l.list) throw new Error('اختر البند الذي تدمجه فيه من نفس القائمة.');
       Db.update('Lists', id, { status: 'merged', merged_into: into.item_id });

@@ -707,6 +707,10 @@ t('المتعهد: أكثر من بريد، والكشف الشهري يجمع �
   run(`apiEngSvcAlias('${engTok}', 'ريموت قديم', 'خدمة خاصة بالعقد')`);
   const st3 = run(`apiStatement('${engTok}', '${con}', 'all', Kpi.month(new Date()))`);
   eq(st3.lines.find(x => x.svc === 'ريموت قديم'), undefined); eq(st3.lines.find(x => x.svc === 'خدمة خاصة بالعقد').price, 40); eq(st3.missing, 0);
+  // الدمج في خدمة عقد ليست بنداً عاماً: يُنشأ بندها ويُدمج فيه
+  const pid = run(`Db.insert('Lists', { type: 'ac', list: 'action', ar: 'خدمه خاصه بالعقد!', en: '', status: 'pending', created_by: 'x', sort: 999 }).item_id`);
+  run(`apiAdmListAct('${adminTok}', '${pid}', 'merge', { into: 'svc:خدمة خاصة بالعقد' })`);
+  const into = run(`Db.get('Lists', '${pid}').merged_into`); eq(run(`Db.get('Lists', '${into}').ar`), 'خدمة خاصة بالعقد'); eq(run(`Db.get('Lists', '${into}').status`), 'active');
   throws(`apiStatement('${acTok}', '${con}', 'all', '2026-10-01', '2026-10-31')`, 'صلاحية');
 });
 
