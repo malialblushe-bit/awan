@@ -743,18 +743,20 @@ function statementCore_(scope, conId, from, to) {
       var reps = o.report; if (typeof reps === 'string') { try { reps = JSON.parse(reps); } catch (e) { reps = []; } }
       var acts = null; (Array.isArray(reps) ? reps : [reps]).forEach(function (r) { if (r && r.action && r.action.length) acts = r.action; });
       if (!acts) return;
-      var amount = 0, pn = pnorm(cprice(o)), shown = [], prs = [];
+      // الاستبدال المسدد قبل الإصلاح (تاريخ سداد بلا «إصلاح قبل السداد») لا يُطالب به في الكشف (قرار 29 نوفمبر)
+      var amount = 0, pn = pnorm(cprice(o)), shown = [], prs = [], pds = [], oPaid = !!Orders.ms(o.paid_at) && !Orders.truthy(o.pay_pending);
       acts.forEach(function (a0) {
         // الكمبروسر يُسعَّر بعرض السعر المقدم على العملية نفسها، وباقي الخدمات بسعر العقد (بالاسم الموحَّد)
         var a = rsv(a0), hit = pn[svcNorm_(a)]; if (hit) a = hit.k;
         var pv = hit && hit.v !== '' && hit.v != null && !isNaN(Number(hit.v)) ? Number(hit.v) : null;
-        var pr = (a === REPL_.comp || a === REPL_.unit) ? (o.quote !== '' && o.quote != null && !isNaN(Number(o.quote)) ? Number(o.quote) : null) : pv, key = a + '|' + (pr == null ? '' : pr);
-        shown.push(a); prs.push(pr);
-        var L = lines[key] || (lines[key] = { svc: a, en: en[a] || '', qty: 0, price: pr, grp: (a === REPL_.comp || a === REPL_.unit) ? 'rep' : (/غسيل/.test(a) ? 'wash' : 'fix') });
-        L.qty++; if (pr != null) amount += pr;
+        var isRep = a === REPL_.comp || a === REPL_.unit, paid = isRep && oPaid;
+        var pr = isRep ? (o.quote !== '' && o.quote != null && !isNaN(Number(o.quote)) ? Number(o.quote) : null) : pv, key = a + '|' + (pr == null ? '' : pr) + (paid ? '|p' : '');
+        shown.push(a); prs.push(pr); pds.push(paid);
+        var L = lines[key] || (lines[key] = { svc: a, en: en[a] || '', qty: 0, price: pr, paid: paid, grp: paid ? 'paid' : isRep ? 'rep' : (/غسيل/.test(a) ? 'wash' : 'fix') });
+        L.qty++; if (pr != null && !paid) amount += pr;
       });
       var v = Orders.view(R, o, false);
-      orders.push({ id: o.wo_id, hotel: v.hotel, loc: v.loc, closed: v.closed, acts: shown, prices: prs, amount: amount });
+      orders.push({ id: o.wo_id, hotel: v.hotel, loc: v.loc, closed: v.closed, acts: shown, prices: prs, paid: pds, paidAt: oPaid ? Orders.ms(o.paid_at) : null, receipt: oPaid ? String(o.receipt || '') : '', amount: amount });
     });
   var list = Object.keys(lines).map(function (k) { var L = lines[k]; L.total = L.price == null ? null : Math.round(L.price * L.qty * 100) / 100; return L; })
     .sort(function (a, b) { return b.qty - a.qty; });
@@ -762,7 +764,8 @@ function statementCore_(scope, conId, from, to) {
     con: { name: con.name, type: con.type, emails: Orders.csv(con.emails) }, from: from, to: to,
     hotels: scope.map(function (h) { return (R.hotels[h] || {}).name || h; }),
     lines: list, orders: orders,
-    total: Math.round(list.reduce(function (a, L) { return a + (L.total || 0); }, 0) * 100) / 100,
+    total: Math.round(list.reduce(function (a, L) { return a + (L.paid ? 0 : (L.total || 0)); }, 0) * 100) / 100,
+    paidTotal: Math.round(list.reduce(function (a, L) { return a + (L.paid ? (L.total || 0) : 0); }, 0) * 100) / 100,
     missing: list.filter(function (L) { return L.price == null; }).length,
     choices: Object.keys(choices).sort()
   };

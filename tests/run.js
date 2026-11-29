@@ -707,6 +707,13 @@ t('المتعهد: أكثر من بريد، والكشف الشهري يجمع �
   run(`apiEngSvcAlias('${engTok}', 'ريموت قديم', 'خدمة خاصة بالعقد')`);
   const st3 = run(`apiStatement('${engTok}', '${con}', 'all', Kpi.month(new Date()))`);
   eq(st3.lines.find(x => x.svc === 'ريموت قديم'), undefined); eq(st3.lines.find(x => x.svc === 'خدمة خاصة بالعقد').price, 40); eq(st3.missing, 0);
+  // الاستبدال المسدد قبل الإصلاح خارج إجمالي الكشف (يُعرض للعلم)
+  const cwo = st3.orders.find(o => o.acts.indexOf('استبدال كمبروسر') !== -1).id;
+  run(`Db.update('WorkOrders', '${cwo}', { paid_at: new Date(), pay_pending: false, receipt: 'R-1' })`);
+  const st4 = run(`apiStatement('${engTok}', '${con}', 'all', Kpi.month(new Date()))`);
+  eq(st4.paidTotal, 2400); eq(st4.total, st4.lines.filter(l => !l.paid).reduce((a, l) => a + (l.total || 0), 0)); eq(st4.lines.find(x => x.svc === 'استبدال كمبروسر').paid, true);
+  const co = st4.orders.find(o => o.id === cwo); eq(co.paid[co.acts.indexOf('استبدال كمبروسر')], true); eq(co.receipt, 'R-1');
+  run(`Db.update('WorkOrders', '${cwo}', { pay_pending: true })`); const st5 = run(`apiStatement('${engTok}', '${con}', 'all', Kpi.month(new Date()))`); eq(st5.paidTotal, 0, 'الإصلاح قبل السداد يبقى مستحقاً'); eq(st5.total, st4.total + 2400);
   // الدمج في خدمة عقد ليست بنداً عاماً: يُنشأ بندها ويُدمج فيه
   const pid = run(`Db.insert('Lists', { type: 'ac', list: 'action', ar: 'خدمه خاصه بالعقد!', en: '', status: 'pending', created_by: 'x', sort: 999 }).item_id`);
   run(`apiAdmListAct('${adminTok}', '${pid}', 'merge', { into: 'svc:خدمة خاصة بالعقد' })`);
