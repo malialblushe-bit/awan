@@ -668,11 +668,11 @@ function apiRecElev(token, hotelId, from, to) {
 /** تقرير إغلاق الشهر: يُستدعى المحفوظ (ويصدر إن غاب عن شهر منتهٍ). المتعهد يرى تقرير المكافحة فقط (لا مبالغ) */
 function apiMonthClose(token, type, conId, hotelId, month) {
   var s = Auth.need(token, STAFF_ROLES.concat(['supmgr', 'contractor']));
-  if (['ac', 'pc', 'wt'].indexOf(type) === -1) throw new Error('نوع غير مدعوم.');
+  if (type !== 'pc') throw new Error('تقرير إغلاق الشهر للمكافحة فقط.');
   var con = Db.get('Contractors', conId); if (!con || con.type !== type) throw new Error('المتعهد غير موجود.');
   var scope;
-  if (s.role === 'contractor') { if (s.id !== conId || type !== 'pc') throw new Error('غير مصرح.'); scope = pcScope_(s, conId); }
-  else if (s.role === 'supmgr') { if (type !== 'pc') throw new Error('غير مصرح.'); scope = Ops.supHotels(s); }
+  if (s.role === 'contractor') { if (s.id !== conId) throw new Error('غير مصرح.'); scope = pcScope_(s, conId); }
+  else if (s.role === 'supmgr') scope = Ops.supHotels(s);
   else scope = scopeHotels_(s, Orders.refs());
   var mine = {}; Db.all('Contracts', function (c) { return c.con_id === conId; }).forEach(function (c) { Orders.csv(c.hotel_ids).forEach(function (h) { mine[h] = 1; }); });
   var hs = scope.filter(function (h) { return mine[h]; }); if (!hs.length) throw new Error('لا فنادق لهذا المتعهد ضمن نطاقك.');
@@ -1838,7 +1838,6 @@ function apiWtMatch(token, ids, ok, reason) {
   var s = Auth.need(token, Water.MATCH_ROLES);
   return act_(function () {
     var n = Water.match(s, ids, !!ok, reason, scopeHotels_(s, Orders.refs()));
-    (ids || []).forEach(function (id) { try { MonthClose.wtTouched(Db.get('WaterLoads', id)); } catch (e) { } });   // مطابقة بعد إغلاق الشهر تُضاف لتقريره
     return { n: n };
   }, function () { return engBoot_(s); });
 }

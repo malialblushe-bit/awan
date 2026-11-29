@@ -564,40 +564,23 @@ var PCRP={f:{},
   L.forEach(function(x,i){var k=x.c.id;if(!G[k]){G[k]={c:x.c,it:[]};keys.push(k)}G[k].it.push({i:i,t:x.go==='mc'?'<b>'+T(x.t)+'</b>':x.t?T(x.t)+' · '+T('شهري'):T(N[x.c.type]||'كشف')})});
   keys.sort(function(a,b){return ORD.indexOf(G[a].c.type)-ORD.indexOf(G[b].c.type)});
   return '<div class="card stack" style="gap:10px;margin-bottom:16px"><p class="small muted" style="margin:2px 0 0">'+T('مبنية على العمليات المسجّلة والمطابَقة فقط. تفتح على هذا الشهر، وتختار الفترة والفندق من داخلها.')+'</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">'+keys.map(function(k){var g=G[k];return '<div class="opt" style="text-align:start;cursor:default"><b data-nt="1">'+esc(g.c.name)+'</b><span>'+(TYPE[g.c.type]||'')+'</span><div class="chips" style="margin-top:8px">'+g.it.map(function(x){return '<button class="chip" style="min-height:36px" data-i="'+x.i+'" onclick="RPT.open(+this.dataset.i)">'+x.t+'</button>'}).join('')+'</div></div>'}).join('')+'</div></div>'}})();
-// ═════════ تقارير إغلاق الشهر (قرار صاحب المشروع 29 نوفمبر): لقطة محفوظة تُستدعى من «الكشوف» ═════════
+// ═════════ تقرير إغلاق الشهر للمكافحة (قرار صاحب المشروع 29 نوفمبر): لقطة محفوظة تُستدعى من «الكشوف» ═════════
 var MC={f:{},r:null,
- N:{ac:'التكييف',pc:'المكافحة',wt:'المياه'},
  open:function(type,con,hotel,month){MC.f={type:type,con:con,hotel:hotel||'',month:month||PCRP.mon(-1)};MC.load()},
  load:function(){var f=MC.f;call('apiMonthClose',S.tok,f.type,f.con,f.hotel,f.month).then(function(r){MC.r=r;f.hotel=r.hotel_id;
-  if(f.type==='pc'){var d=r.data;d.head.hotels=r.hotels;d.head.hotelId=r.hotel_id;PCRP.f={kind:'comp',con:f.con,hotel:r.hotel_id,month:f.month,tw:{},only:false,sec:{res:1,svc:1,ex:1},closed:1};PCRP.r=d;PCRP.draw()}
-  else MC.draw()})},
- close:function(){var w=document.getElementById('mcw');if(w)w.remove();MC.r=null},
+  var d=r.data;d.head.hotels=r.hotels;d.head.hotelId=r.hotel_id;PCRP.f={kind:'comp',con:f.con,hotel:r.hotel_id,month:f.month,tw:{},only:false,sec:{res:1,svc:1,ex:1},closed:1};PCRP.r=d;PCRP.draw()
+})},
  go:function(k,v){if(k==='month')MC.f.month=v;else MC.f.hotel=v;MC.load()},
  stamp:function(){return '<div class="dstamp">'+STAMP({label:'صادر',name:T('نظام أعوان'),role:'',date:MC.r.issued,size:104})+'</div>'},
  ban:function(L,note){return '<div class="mc-ban">'+L.map(function(x){return '<div><span>'+x[0]+'</span><b>'+x[1]+'</b>'+(x[2]?'<small>'+x[2]+'</small>':'')+'</div>'}).join('')+'</div>'+(note?'<p class="small" style="margin:6px 0 0;color:var(--ink2)">'+note+'</p>':'')},
  pcBan:function(){var x=(MC.r&&MC.r.data&&MC.r.data.final)||{};return MC.ban([[T('النسبة النهائية'),x.pct==null?'—':x.pct+'%',F('{0} من {1} منطقة مكتملة',x.done||0,x.total||0)],[T('غير منجز'),x.notDone||0,T('لم تُرش خلال الشهر')],[T('جزئي'),x.part||0,T('رُشت دون نصيبها')]].concat(x.traps&&x.traps.due!=null?[[T('فحص المصائد'),x.traps.due?Math.round(100*x.traps.done/x.traps.due)+'%':'—',(x.traps.done||0)+' '+T('من')+' '+(x.traps.due||0)]]:[]),T('صدر آلياً بعد نهاية الشهر، وهو ثابت لا يتغير بما يُسجَّل بعده.'))},
- // التكييف والمياه: محتوى الكشف نفسه (.stmt) من لقطة الشهر، بتاريخ إصدارها
- body:function(){var r=MC.r,d=r.data,html,dn=Date.now;Date.now=function(){return r.issued};
-  try{if(MC.f.type==='ac'){var ps=P.st;P.st=d;html=P.stmtView();P.st=ps}else{var ws=WT.s,wf=WT.f;WT.s=d;WT.f={con:MC.f.con,h:r.hotel_id};html=WT.stmtView();WT.s=ws;WT.f=wf}}finally{Date.now=dn}
-  var tmp=document.createElement('div');tmp.innerHTML=html;var el=tmp.querySelector('.stmt');if(!el)return '';
-  var tb=el.querySelector('b[style*="font-size:20px"]');if(tb)tb.textContent=T('تقرير إغلاق الشهر')+' · '+T(MC.N[MC.f.type]);
-  var hd=el.firstElementChild,box=document.createElement('div');
-  if(MC.f.type==='ac'){var oe=d.openAtEnd||[];box.innerHTML=MC.ban([[T('العمليات المطابقة في الشهر'),(d.orders||[]).length],[T('الإجمالي (ريال)'),d.total==null?'—':(Math.round(d.total*100)/100).toLocaleString('en-US')],[T('بقيت مفتوحة في نهايته'),oe.length]],T('صدر آلياً بعد نهاية الشهر، وهو ثابت: ما يُغلق بعده يدخل كشف شهر إغلاقه.'))+(oe.length?'<h3 style="font-size:15px;margin:14px 0 6px">'+T('طلبات بقيت مفتوحة في نهاية الشهر')+'</h3><table class="bill"><thead><tr><th>'+T('رقم العملية')+'</th><th>'+T('تاريخ الرفع')+'</th><th>'+T('الموقع')+'</th><th>'+T('الوصف')+'</th></tr></thead><tbody>'+oe.map(function(o){return '<tr><td dir="ltr" style="text-align:start">'+esc(o.id)+'</td><td>'+dmyY(o.created)+'</td><td data-nt="1">'+esc(o.loc||'')+'</td><td data-nt="1">'+esc(o.title||'')+'</td></tr>'}).join('')+'</tbody></table>':'')}
-  else box.innerHTML=MC.ban([[T('الرحلات المعتمدة'),(d.loads||d.rows||[]).length||d.count||0],[T('بانتظار المطابقة عند الإغلاق'),d.pendingAtClose||0],[T('أُضيفت بعد الإغلاق'),r.added||0,r.updated?F('آخر تحديث {0}',dmyY(r.updated)):'']],T('صدر آلياً بعد نهاية الشهر. الرحلة التي تُطابق بعده تُضاف إليه تلقائياً.'));
-  if(hd&&hd.nextSibling)el.insertBefore(box,hd.nextSibling);else el.appendChild(box);
-  return el.outerHTML.replace(/<\/div>$/,MC.stamp()+'</div>')},
- draw:function(){var r=MC.r,f=MC.f;var w=document.getElementById('mcw');if(!w){w=document.createElement('div');w.id='mcw';document.body.appendChild(w)}
-  var T0=T('تقرير إغلاق الشهر')+' · '+T(MC.N[f.type]);
-  var h='<div class="modal stmt-wrap"><div role="dialog" aria-modal="true" style="max-width:860px"><div class="row no-print"><h2 style="font-size:18px">'+T0+'</h2><div style="display:flex;gap:8px"><button class="btn btn-p sm" onclick="printDoc(\'#mcw .stmt\',\''+T0+'\')">'+T('طباعة')+'</button><button class="btn btn-o sm" onclick="MC.close()">'+T('إغلاق')+'</button></div></div>';
-  h+='<div class="card no-print stack" style="background:var(--bg);border:0;gap:10px"><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn btn-o sm" aria-label="'+T('الشهر السابق')+'" onclick="MC.go(\'month\',PCRP.shift(MC.f.month,-1))">›</button><b>'+PCRP.monName(f.month)+'</b><button class="btn btn-o sm" aria-label="'+T('الشهر التالي')+'"'+(f.month>=PCRP.mon(-1)?' disabled':'')+' onclick="MC.go(\'month\',PCRP.shift(MC.f.month,1))">‹</button>';
-  if(r.hotels.length>1)h+='<span class="small muted" style="margin-inline-start:8px">'+T('الفندق:')+'</span>'+r.hotels.map(function(x){return '<button class="chip'+(x.id===r.hotel_id?' on':'')+'" style="min-height:36px" data-id="'+x.id+'" onclick="MC.go(\'hotel\',this.dataset.id)">'+esc(x.name)+'</button>'}).join('');
-  h+='</div></div>'+MC.body()+'</div></div>';w.innerHTML=h;tr(w)}};
+};
 // «صادر» على تقرير إغلاق المكافحة
 (function(){var sg=PCRP.sign;PCRP.sign=function(){var h=sg();return PCRP.f.closed&&MC.r?h.replace(/<\/div>$/,MC.stamp()+'</div>'):h};
  var ld=PCRP.load;PCRP.load=function(){var f=PCRP.f;if(!f.closed)return ld();MC.f={type:'pc',con:f.con,hotel:f.hotel,month:f.month};MC.load()}})();
-// زر «تقرير إغلاق الشهر» لكل متعهد تكييف ومكافحة ومياه في «الكشوف»
+// زر «تقرير إغلاق الشهر» لكل متعهد مكافحة في «الكشوف»
 (function(){var ol=RPT.list,oo=RPT.open;
- RPT.list=function(){var L=ol(),out=[],seen={};L.forEach(function(x){out.push(x);if(['ac','pc','wt'].indexOf(x.c.type)!==-1&&!seen[x.c.id]&&(x.c.type!=='pc'||x.go==='ops')){seen[x.c.id]=1;out.push({c:x.c,go:'mc',t:'تقرير إغلاق الشهر'})}});return out};
+ RPT.list=function(){var L=ol(),out=[],seen={};L.forEach(function(x){out.push(x);if(x.c.type==='pc'&&x.go==='ops'&&!seen[x.c.id]){seen[x.c.id]=1;out.push({c:x.c,go:'mc',t:'تقرير إغلاق الشهر'})}});return out};
  RPT.open=function(i){var x=RPT.list()[i];if(x&&x.go==='mc')return MC.open(x.c.type,x.c.id,'');return oo(i)}})();
 // ═════════ أولوية الرش على خريطة المكافحة (لون واحد ذهبي): إصابة مفتوحة · لم يكتمل في إغلاق الشهر السابق · متأخرة ═════════
 Z.isPrio=function(z){return z.flags.indexOf('infest')!==-1||!!z.carry||!!z.overdue};

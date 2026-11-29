@@ -1,13 +1,11 @@
 /**
  * MonthClose.js — أعوان: تقارير إغلاق الشهر (قرار صاحب المشروع 29 نوفمبر 2026).
- *  تصدر آلياً بعد منتصف ليل آخر يوم في الشهر (الأرشفة الليلية) لكل متعهد تكييف ومكافحة ومياه ولكل فندق في عقده،
+ *  للمكافحة فقط (قرار صاحب المشروع: لضبط الانتقال للشهر الجديد). تصدر آلياً بعد منتصف ليل آخر يوم في الشهر (الأرشفة الليلية) لكل متعهد مكافحة ولكل فندق في عقده،
  *  وتُحفظ لقطة في جدول MonthCloses وتُستدعى من «سجل الإنجاز ← الكشوف». وإن غاب التقرير عن شهر منتهٍ يصدر عند أول استدعاء.
  *  - المكافحة: تقرير الإتمام بحالة نهائية (منجز · جزئي · غير منجز) والنسبة النهائية، وملخص المصائد. ثابتة لا تتغير.
- *  - التكييف: كشف الخدمات المنفذة للشهر (بتاريخ الإغلاق) والطلبات التي بقيت مفتوحة في نهايته. ثابت.
- *  - المياه: كشف الرحلات المعتمدة؛ ومطابقة رحلة من الشهر بعد إغلاقه تُضيفها إليه (يُعاد إصداره بعلامة).
  */
 var MonthClose = (function () {
-  var TZ = 'Asia/Riyadh', CHUNK = 40000, TYPES = ['ac', 'pc', 'wt'];
+  var TZ = 'Asia/Riyadh', CHUNK = 40000, TYPES = ['pc'];
   function ms(d) { return Orders.ms(d); }
   function curMonth_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM'); }
   function bounds_(month) {
@@ -42,7 +40,6 @@ var MonthClose = (function () {
 
   /** يبني لقطة الشهر لمتعهد في فندق */
   function build_(type, con, hid, month) {
-    var B = bounds_(month);
     if (type === 'pc') {
       var c = Ops.completion([hid], con, hid, month), rD = c.sum.rooms[0], rT = c.sum.rooms[1], fD = c.sum.fac[0], fT = c.sum.fac[1], notDone = 0, part = 0;
       c.floors.forEach(function (f) {
@@ -52,19 +49,6 @@ var MonthClose = (function () {
       var t = null; try { t = Ops.trapReport([hid], con, hid, month).sum; } catch (e) { }
       c.final = { pct: rT + fT ? Math.round(100 * (rD + fD) / (rT + fT)) : null, done: rD + fD, total: rT + fT, notDone: notDone, part: part, traps: t };
       return c;
-    }
-    if (type === 'ac') {
-      var st = statementCore_([hid], con, B.from, B.to);
-      var R = Orders.refs();
-      st.openAtEnd = Db.all('WorkOrders', function (o) {
-        return o.hotel_id === hid && o.con_id === con && o.type === 'ac' && ms(o.created_at) <= B.b && !(ms(o.closed_at) && ms(o.closed_at) <= B.b) && o.decision !== 'stop';
-      }).map(function (o) { var v = Orders.view(R, o, false); return { id: v.id, title: v.title, loc: v.loc, created: v.created, status: o.status }; });
-      return st;
-    }
-    if (type === 'wt') {
-      var w = Water.statement([hid], con, hid, B.from, B.to);
-      w.pendingAtClose = Db.all('WaterLoads', function (v) { return v.hotel_id === hid && v.con_id === con && v.status === 'pending' && ms(v.at) >= B.a && ms(v.at) <= B.b; }).length;
-      return w;
     }
     throw new Error('نوع غير مدعوم.');
   }
@@ -103,14 +87,6 @@ var MonthClose = (function () {
     return r;
   }
 
-  /** المياه: مطابقة رحلة من شهر مُغلق تُضيفها إلى تقريره (يُعاد بناؤه مع الإبقاء على تاريخ الإصدار) */
-  function wtTouched(load) {
-    if (!load) return;
-    var month = Utilities.formatDate(new Date(load.at), TZ, 'yyyy-MM'), r = read('wt', load.con_id, load.hotel_id, month);
-    if (!r) return;
-    save_('wt', load.con_id, load.hotel_id, month, build_('wt', load.con_id, load.hotel_id, month), { issued: new Date(r.issued), added: (r.added || 0) + 1 });
-  }
-
   /** الأشهر المتاحة (المصدرة) لمتعهد */
   function months(con) {
     var m = {};
@@ -118,5 +94,5 @@ var MonthClose = (function () {
     return Object.keys(m).sort().reverse();
   }
 
-  return { get: get, read: read, issueAll: issueAll, wtTouched: wtTouched, months: months, prevMonth: prevMonth_ };
+  return { get: get, read: read, issueAll: issueAll, months: months, prevMonth: prevMonth_ };
 })();
