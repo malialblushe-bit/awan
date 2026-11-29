@@ -4,7 +4,7 @@
  * كل عمود: [الاسم، الوصف].
  */
 
-var SCHEMA_VERSION = 43;
+var SCHEMA_VERSION = 44;
 
 /** رابط تطبيق الويب الثابت (يُملأ بعد أول نشر) */
 var WEB_URL = 'https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec';
@@ -165,6 +165,9 @@ var SCHEMA = [
     ['log_id', 'المعرّف'], ['contract_id', 'العقد'], ['con_id', 'المتعهد'], ['kind', 'new إنشاء · terms الشروط · prices الأسعار · sla معايير القياس · pay السداد · season المواسم · lead القائد · delete حذف'],
     ['before', 'قبل (JSON)'], ['after', 'بعد (JSON)'], ['eff_from', 'يسري من'], ['reason', 'سبب التعديل'],
     ['by', 'المستخدم'], ['by_name', 'الاسم'], ['by_role', 'الوظيفة'], ['at', 'الوقت'], ['notified_at', 'أُشعر المتعهد'], ['notified_by', 'أشعره']] },
+  { name: 'MonthCloses', cols: [
+    ['close_id', 'المعرّف'], ['type', 'ac · pc · wt'], ['con_id', 'المتعهد'], ['hotel_id', 'الفندق'], ['month', 'الشهر (YYYY-MM)'], ['part', 'الجزء (للتقرير الكبير)'],
+    ['data', 'لقطة التقرير (JSON مجزأ)'], ['issued_at', 'صدر'], ['updated_at', 'أُعيد (المياه: مطابقة بعد الإغلاق)'], ['added', 'رحلات أُضيفت بعد الإغلاق']] },
 
   { name: 'PcReports', cols: [
     ['report_id', 'المعرّف'], ['con_id', 'المتعهد'], ['hotel_id', 'الفندق'], ['month', 'الشهر yyyy-MM'], ['att', 'ملف التقرير'], ['by_name', 'رفعه'], ['at', 'الوقت']] },
@@ -214,7 +217,7 @@ var STATUS = {
 var ID_PREFIX = {
   Hotels: 'HTL', Floors: 'FLR', Rooms: 'RM', Elevators: 'ELV', Users: 'USR', Contractors: 'CON',
   Contracts: 'CTR', Lists: 'LST', WorkOrders: 'AWN', WOLog: 'LOG', Arrivals: 'ARV', CorrectiveActions: 'CA', Notes: 'NT',
-  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL'
+  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', MonthCloses: 'MC'
 };
 
 function tableDef(name) {

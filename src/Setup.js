@@ -119,6 +119,7 @@ function done_(title, report) {
 function archiveAwan() {
   try { Launch.capAlert(); } catch (e) { }
   try { Db.withLock(function () { Ops.expireReady(); }); } catch (e) { }
+  try { Db.withLock(function () { MonthClose.issueAll(); }); } catch (e) { }   // تقارير إغلاق الشهر بعد منتصف ليل آخر يوم
   return Db.withLock(function () {
     var cut = Date.now() - ARCHIVE_DAYS * 864e5;
     var all = Db.all('WorkOrders');

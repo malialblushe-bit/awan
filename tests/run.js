@@ -1398,6 +1398,31 @@ t('لا طلب مكرر: الطلب على مصعد أو موقع له طلب م
   throws(`apiRecElev('${engTok}', '${H}', '${nextYear}', '${yesterday}')`, 'الفترة');
 });
 
+t('تقارير إغلاق الشهر: تُحفظ لقطة للمكافحة والتكييف والمياه وتُستدعى، والمكافحة بحالة نهائية ونسبة، والمياه تُضاف لها المطابقة المتأخرة', () => {
+  const prev = run(`MonthClose.prevMonth(Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM'))`);
+  run(`Db.all('Contracts', function (c) { return ['ac','pc','wt'].indexOf(c.type) !== -1; }).forEach(function (c) { Db.update('Contracts', c.contract_id, { start: new Date(Date.now() - 70 * 864e5) }); })`);
+  const pcCon = run(`Db.find('Contractors', function (c) { return c.type === 'pc'; }).con_id`);
+  const acCon = run(`Db.find('Contractors', function (c) { return c.type === 'ac'; }).con_id`);
+  const wtCon = run(`Db.find('Contractors', function (c) { return c.type === 'wt'; }).con_id`);
+  throws(`apiMonthClose('${adminTok}', 'pc', '${pcCon}', '${HID}', Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM'))`, 'بعد نهاية الشهر');
+  const p1 = run(`apiMonthClose('${adminTok}', 'pc', '${pcCon}', '${HID}', '${prev}')`);
+  if (!p1.data.final || !('notDone' in p1.data.final)) throw new Error('final');
+  const p2 = run(`apiMonthClose('${adminTok}', 'pc', '${pcCon}', '${HID}', '${prev}')`); eq(p2.issued, p1.issued, 'يُستدعى المحفوظ ولا يُعاد');
+  // أولوية الرش: ما لم يكتمل في إغلاق الشهر السابق يُوسم على الخريطة حتى يُرش هذا الشهر
+  if (p1.data.final.notDone + p1.data.final.part > 0 && run(`(Orders.activeContract('${HID}', 'pc') || {}).con_id`) === pcCon) {
+    const nc = run(`Ops.pestState('${HID}').reduce(function (n, f) { return n + f.zones.filter(function (z) { return z.carry; }).length; }, 0)`);
+    if (!(nc > 0)) throw new Error('carry');
+  }
+  const a1 = run(`apiMonthClose('${adminTok}', 'ac', '${acCon}', '${HID}', '${prev}')`); if (!Array.isArray(a1.data.openAtEnd)) throw new Error('openAtEnd');
+  const nIss = run(`MonthClose.issueAll('${prev}')`); if (typeof nIss !== 'number') throw new Error('issueAll');
+  const w1 = run(`apiMonthClose('${adminTok}', 'wt', '${wtCon}', '${HID}', '${prev}')`); eq(w1.added, 0);
+  const L = run(`Db.insert('WaterLoads', { hotel_id: '${HID}', con_id: '${wtCon}', driver: 'سالم', size: 19, at: new Date('${prev}-15T10:00:00+03:00'), status: 'approved' })`);
+  run(`MonthClose.wtTouched(Db.get('WaterLoads', '${L.load_id}'))`);
+  eq(run(`apiMonthClose('${adminTok}', 'wt', '${wtCon}', '${HID}', '${prev}')`).added, 1, 'المطابقة بعد الإغلاق تُضاف');
+  const ctk = run(`apiConLogin('WARIF2', '${pcPin}')`).token;
+  eq(!!run(`apiMonthClose('${ctk}', 'pc', '${pcCon}', '${HID}', '${prev}')`).data, true, 'متعهد المكافحة يستدعي تقريره');
+});
+
 t('تسجيل الوصول بزر: مرة للزيارة، يبقى بعد إغلاق الصفحة، لعمليات مختارة أو للكل، وآخر طلب يُتم = المغادرة، والدورية تشترطه', () => {
   run('AUTO_ARRIVE = false');
   try {

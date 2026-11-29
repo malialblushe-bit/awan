@@ -275,8 +275,13 @@ var Ops = (function () {
     });
     var flags = Db.all('PestFlags', function (f) { return f.hotel_id === hotelId && f.status === 'open'; });
     var traps = Db.all('Traps', function (t) { return t.hotel_id === hotelId && t.status === 'active'; });
-    var byZoneF = {}, byZoneT = {};
+    var byZoneF = {}, byZoneT = {}, carry = {};
     flags.forEach(function (f) { (byZoneF[f.zone] = byZoneF[f.zone] || []).push(f.kind); });
+    // أولوية الرش أول الشهر: ما لم يكتمل في تقرير إغلاق الشهر السابق (المحفوظ) حتى يُرش هذا الشهر
+    try {
+      var pcC = Orders.activeContract(hotelId, 'pc'), mc = pcC && MonthClose.read('pc', pcC.con_id, hotelId, MonthClose.prevMonth(Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM')));
+      if (mc && mc.data && mc.data.floors) mc.data.floors.forEach(function (f) { var zs = (f.rooms || []).slice(); Object.keys(f.fac || {}).forEach(function (t) { zs = zs.concat(f.fac[t]); }); zs.forEach(function (z) { if (z.done < z.req) carry[z.id] = z.done ? 'part' : 'no'; }); });
+    } catch (e) { }
     traps.forEach(function (t) { byZoneT[t.zone] = (byZoneT[t.zone] || 0) + 1; });
     return floors.map(function (f) {
       var label = (f.tower ? towerName_(f.tower) + ' · ' : '') + f.name;
@@ -286,7 +291,7 @@ var Ops = (function () {
           var fac = isFacility_(r, f), ft = r.ftype || (fac ? '' : GUEST), q = qt[ft] || 0, every = q ? 0 : (sch[ft] || 0), l = last[r.room_id] || null;
           return { id: r.room_id, name: String(r.number), fac: fac, ftype: ft, every: every, last: l, quota: q, monthN: q ? Math.min(q, monthN[r.room_id] || 0) : 0,
             due: every ? (l ? l + every * 864e5 : 0) : null, overdue: !!every && (!l || l + every * 864e5 < now),
-            flags: byZoneF[r.room_id] || [], traps: byZoneT[r.room_id] || 0, find: lastFind[r.room_id] || '' };
+            flags: byZoneF[r.room_id] || [], traps: byZoneT[r.room_id] || 0, find: lastFind[r.room_id] || '', carry: carry[r.room_id] && !(l && l >= m0) ? carry[r.room_id] : '' };
         })
       };
     });

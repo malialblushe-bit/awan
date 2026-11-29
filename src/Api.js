@@ -665,6 +665,24 @@ function apiRecElev(token, hotelId, from, to) {
   return Records.elevators(scopeHotels_(s, Orders.refs()), hotelId, from, to, false);
 }
 
+/** تقرير إغلاق الشهر: يُستدعى المحفوظ (ويصدر إن غاب عن شهر منتهٍ). المتعهد يرى تقرير المكافحة فقط (لا مبالغ) */
+function apiMonthClose(token, type, conId, hotelId, month) {
+  var s = Auth.need(token, STAFF_ROLES.concat(['supmgr', 'contractor']));
+  if (['ac', 'pc', 'wt'].indexOf(type) === -1) throw new Error('نوع غير مدعوم.');
+  var con = Db.get('Contractors', conId); if (!con || con.type !== type) throw new Error('المتعهد غير موجود.');
+  var scope;
+  if (s.role === 'contractor') { if (s.id !== conId || type !== 'pc') throw new Error('غير مصرح.'); scope = pcScope_(s, conId); }
+  else if (s.role === 'supmgr') { if (type !== 'pc') throw new Error('غير مصرح.'); scope = Ops.supHotels(s); }
+  else scope = scopeHotels_(s, Orders.refs());
+  var mine = {}; Db.all('Contracts', function (c) { return c.con_id === conId; }).forEach(function (c) { Orders.csv(c.hotel_ids).forEach(function (h) { mine[h] = 1; }); });
+  var hs = scope.filter(function (h) { return mine[h]; }); if (!hs.length) throw new Error('لا فنادق لهذا المتعهد ضمن نطاقك.');
+  if (!hotelId || hs.indexOf(hotelId) === -1) hotelId = hs[0];
+  var r = MonthClose.get(type, conId, hotelId, month);
+  r.hotels = hs.map(function (h) { return { id: h, name: (Db.get('Hotels', h) || {}).name || h }; });
+  r.hotel = (Db.get('Hotels', hotelId) || {}).name || '';
+  return r;
+}
+
 function apiStatement(token, conId, hotelId, from, to) {
   // الفترة بتاريخ الإغلاق (المطابقة): من–إلى شاملة؛ أو شهر كامل إن جاء «YYYY-MM» وحده
   if (/^\d{4}-\d{2}$/.test(String(from)) && !to) {
@@ -1820,6 +1838,7 @@ function apiWtMatch(token, ids, ok, reason) {
   var s = Auth.need(token, Water.MATCH_ROLES);
   return act_(function () {
     var n = Water.match(s, ids, !!ok, reason, scopeHotels_(s, Orders.refs()));
+    (ids || []).forEach(function (id) { try { MonthClose.wtTouched(Db.get('WaterLoads', id)); } catch (e) { } });   // مطابقة بعد إغلاق الشهر تُضاف لتقريره
     return { n: n };
   }, function () { return engBoot_(s); });
 }
