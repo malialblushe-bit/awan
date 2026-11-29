@@ -197,6 +197,13 @@ var Orders = (function () {
     if (o.type === 'el' && oc === 'diag' && !(d.rec || []).length) throw new Error('اختر القطعة الموصى باستبدالها.');
     if ((oc === 'comp' || oc === 'diag') && (o.decision === 'con' || o.decision === 'own')) throw new Error('هذه العملية معتمدة للتركيب. سجّل الإصلاح.');
 
+    // التكييف: الخدمات من قائمة العقد المسعّرة فقط، فالتسعير قائم عليها (قرار صاحب المشروع؛ بلاغ 29 نوفمبر: خدمات صفرية)
+    if (o.type === 'ac') {
+      d.custom = (d.custom || []).filter(function (c) { return c.list !== 'action'; });
+      var acC = activeContract(o.hotel_id, 'ac'), cpr = acC ? pricesOf_(acC) : {}, okS = {}, anyP = false;
+      Object.keys(cpr).forEach(function (k) { if (cpr[k] !== '' && cpr[k] != null && !isNaN(Number(cpr[k]))) { okS[svcNorm_(k)] = 1; anyP = true; } });
+      if (anyP) (d.action || []).forEach(function (a) { if (!okS[svcNorm_(a)] && a !== REPL_.comp && a !== REPL_.unit) throw new Error('الخدمة «' + a + '» ليست من خدمات العقد المسعّرة. اختر من القائمة.'); });
+    }
     var t = now_();
     var con = Db.get('Contractors', s.id);
     var report = {

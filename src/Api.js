@@ -297,7 +297,9 @@ function conBoot_raw(s) {
         var all = elevatorsOf_(hid), inC = Orders.csv(c.elevator_ids).filter(function (e) { return all.indexOf(e) !== -1; });
         hotels[hid] = { id: hid, name: h.name, brand: h.brand || 'nawazi', resp: Number(c.resp_normal) || null, floors: floorsOf_(hid), elevators: all, mine: inC.length ? inC : all, pm: Number(c.pm_per_month) || 0 };
         // خدمات التكييف في عقده (قائمة خاصة بالعقد)
-        if (c.type === 'ac') hotels[hid].cons = { ac: { services: svcOf_(c) } };
+        if (c.type === 'ac') { var cp = pricesOf_(c), pk = {}, anyP = false; Object.keys(cp).forEach(function (k) { if (cp[k] !== '' && cp[k] != null && !isNaN(Number(cp[k]))) { pk[svcNorm_(k)] = 1; anyP = true; } });
+          // الخدمة بلا سعر في العقد = غير مشمولة، فلا تظهر للفني (بلاغ 29 نوفمبر)
+          hotels[hid].cons = { ac: { services: svcOf_(c).filter(function (x) { return !anyP || pk[svcNorm_(x.ar)] || x.ar === REPL_.comp || x.ar === REPL_.unit; }) } }; }
       }
     });
   });
@@ -700,6 +702,19 @@ function apiStatement(token, conId, hotelId, from, to) {
 }
 
 /** كشف الخدمات المنفذة لنطاق فنادق (يستخدمه الكشف والمطالبات) */
+/** مطابقة أسماء خدمات التكييف (بلاغ 29 نوفمبر: خدمات صفرية في الكشف): التقارير القديمة تحفظ الاسم نصاً، فيُوحَّد الإملاء
+ *  (الهمزات والياء والتاء ٪ والأرقام والمسافات)، ثم الدمج المعتمد في القوائم، ثم «ربط» المهندس (Settings.svc_alias) */
+function svcNorm_(x) {
+  return String(x || '').replace(/[\u0640\u064B-\u0652]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[ىئ]/g, 'ي').replace(/ؤ/g, 'و').replace(/ة/g, 'ه')
+    .replace(/٪/g, '%').replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }).replace(/[\s·\-_]+/g, '').toLowerCase();
+}
+function svcAlias_() { var v = Db.setting('svc_alias'); try { var o = v ? JSON.parse(String(v)) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function svcResolver_() {
+  var al = svcAlias_(), byId = {}, mg = {};
+  Db.all('Lists', function (l) { return l.list === 'action'; }).forEach(function (l) { byId[l.item_id] = l; });
+  Object.keys(byId).forEach(function (k) { var l = byId[k]; if (l.status === 'merged' && byId[l.merged_into]) mg[svcNorm_(l.ar)] = byId[l.merged_into].ar; });
+  return function (a) { var n = svcNorm_(a); return al[n] || mg[n] || a; };
+}
 function statementCore_(scope, conId, from, to) {
   var dayOf = function (t) { return t ? Utilities.formatDate(new Date(t), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
   var R = Orders.refs();
@@ -718,7 +733,8 @@ function statementCore_(scope, conId, from, to) {
     });
     return best ? pricesAt_(best.c, dayOf(o.closed_at)) : {};
   };
-  var lines = {}, orders = [];
+  var lines = {}, orders = [], rsv = svcResolver_(), pnorm = function (pr) { var m = {}; Object.keys(pr || {}).forEach(function (k) { m[svcNorm_(k)] = { k: k, v: pr[k] }; }); return m; }, choices = {};
+  R.contracts.forEach(function (c) { if (c.con_id === conId && c.type === 'ac') Object.keys(pricesOf_(c)).forEach(function (k) { var v = pricesOf_(c)[k]; if (v !== '' && v != null && !isNaN(Number(v))) choices[k] = 1; }); });
   var inSt = function (o) { var d = dayOf(o.closed_at); return o.con_id === conId && o.status === 'closed' && o.kind !== 'periodic' && scope.indexOf(o.hotel_id) !== -1 && d >= from && d <= to; };
   var archFrom = dayOf(new Date(Date.now() - ARCHIVE_DAYS * 864e5));
   Db.all('WorkOrders', inSt).concat(from < archFrom ? Db.all('WorkOrdersArchive', inSt) : [])
@@ -727,15 +743,18 @@ function statementCore_(scope, conId, from, to) {
       var reps = o.report; if (typeof reps === 'string') { try { reps = JSON.parse(reps); } catch (e) { reps = []; } }
       var acts = null; (Array.isArray(reps) ? reps : [reps]).forEach(function (r) { if (r && r.action && r.action.length) acts = r.action; });
       if (!acts) return;
-      var amount = 0, price = cprice(o);
-      acts.forEach(function (a) {
-        // الكمبروسر يُسعَّر بعرض السعر المقدم على العملية نفسها، وباقي الخدمات بسعر العقد
-        var pr = (a === REPL_.comp || a === REPL_.unit) ? (o.quote !== '' && o.quote != null && !isNaN(Number(o.quote)) ? Number(o.quote) : null) : (price[a] == null ? null : Number(price[a])), key = a + '|' + (pr == null ? '' : pr);
+      var amount = 0, pn = pnorm(cprice(o)), shown = [];
+      acts.forEach(function (a0) {
+        // الكمبروسر يُسعَّر بعرض السعر المقدم على العملية نفسها، وباقي الخدمات بسعر العقد (بالاسم الموحَّد)
+        var a = rsv(a0), hit = pn[svcNorm_(a)]; if (hit) a = hit.k;
+        var pv = hit && hit.v !== '' && hit.v != null && !isNaN(Number(hit.v)) ? Number(hit.v) : null;
+        var pr = (a === REPL_.comp || a === REPL_.unit) ? (o.quote !== '' && o.quote != null && !isNaN(Number(o.quote)) ? Number(o.quote) : null) : pv, key = a + '|' + (pr == null ? '' : pr);
+        shown.push(a);
         var L = lines[key] || (lines[key] = { svc: a, en: en[a] || '', qty: 0, price: pr, grp: (a === REPL_.comp || a === REPL_.unit) ? 'rep' : (/غسيل/.test(a) ? 'wash' : 'fix') });
         L.qty++; if (pr != null) amount += pr;
       });
       var v = Orders.view(R, o, false);
-      orders.push({ id: o.wo_id, hotel: v.hotel, loc: v.loc, closed: v.closed, acts: acts, amount: amount });
+      orders.push({ id: o.wo_id, hotel: v.hotel, loc: v.loc, closed: v.closed, acts: shown, amount: amount });
     });
   var list = Object.keys(lines).map(function (k) { var L = lines[k]; L.total = L.price == null ? null : Math.round(L.price * L.qty * 100) / 100; return L; })
     .sort(function (a, b) { return b.qty - a.qty; });
@@ -744,8 +763,20 @@ function statementCore_(scope, conId, from, to) {
     hotels: scope.map(function (h) { return (R.hotels[h] || {}).name || h; }),
     lines: list, orders: orders,
     total: Math.round(list.reduce(function (a, L) { return a + (L.total || 0); }, 0) * 100) / 100,
-    missing: list.filter(function (L) { return L.price == null; }).length
+    missing: list.filter(function (L) { return L.price == null; }).length,
+    choices: Object.keys(choices).sort()
   };
+}
+/** «ربط» اسم خدمة قديم أو بلا سعر بخدمة مسعّرة في العقد (المهندس ومشرف النظام)؛ to فارغ = فك الربط */
+function apiEngSvcAlias(token, from, to) {
+  Auth.need(token, ['admin', 'engineer']);
+  var k = svcNorm_(from); if (!k) throw new Error('اختر الخدمة.');
+  return Db.withLock(function () {
+    var al = svcAlias_(); if (to && String(to).trim()) al[k] = String(to).trim(); else delete al[k];
+    var v = JSON.stringify(al), r = Db.find('Settings', function (x) { return x.key === 'svc_alias'; });
+    if (r) Db.update('Settings', 'svc_alias', { value: v }); else Db.insert('Settings', { key: 'svc_alias', value: v, note: 'ربط أسماء خدمات التكييف القديمة بخدمات العقد' });
+    return { ok: true };
+  });
 }
 
 /** لغة الواجهة لكل مستخدم: ar · en */

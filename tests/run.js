@@ -643,6 +643,9 @@ t('الملاحظة والعطل والإجراء: قائمة الإجراء ت�
   // خدمات التكييف قائمة خاصة بكل عقد: تُنسخ عند الترقية، وتُحفظ مع الأسعار، وتصل للفني
   run(`apiAdmSaveContractPrices('${adminTok}', '${ctr}', pricesOf_(Db.get('Contracts', '${ctr}')), [{ ar: 'تغيير ريموت', en: 'Remote' }, { ar: 'خدمة خاصة بالعقد', en: '' }], 'ملحق العقد 1')`);
   eq(run(`svcOf_(Db.get('Contracts', '${ctr}')).map(x => x.ar).join()`), 'تغيير ريموت,خدمة خاصة بالعقد', 'خدمات العقد');
+  // الخدمة بلا سعر = غير مشمولة فلا تظهر للفني، وتظهر متى سُعّرت (بلاغ 29 نوفمبر)
+  eq(run(`apiConBoot('${acTok}')`).hotels.find(x => x.id === HID).cons.ac.services.some(x => x.ar === 'خدمة خاصة بالعقد'), false, 'بلا سعر لا تظهر');
+  run(`apiAdmSaveContractPrices('${adminTok}', '${ctr}', Object.assign(pricesOf_(Db.get('Contracts', '${ctr}')), { 'خدمة خاصة بالعقد': 40, 'تغيير ريموت': 30 }), svcOf_(Db.get('Contracts', '${ctr}')), 'ملحق العقد 2', '2020-01-01')`);
   eq(run(`apiConBoot('${acTok}')`).hotels.find(x => x.id === HID).cons.ac.services.some(x => x.ar === 'خدمة خاصة بالعقد'), true, 'الفني يرى خدمات عقده');
   run(`Db.insert('Lists', { type: 'ac', list: 'action', ar: 'تعبئة غاز', en: 'x', status: 'active', created_by: 'system', sort: 1 })`);
   run('seedMissingLists_()');
@@ -694,6 +697,16 @@ t('المتعهد: أكثر من بريد، والكشف الشهري يجمع �
   // الكمبروسر يُسعَّر بعرض السعر المقدم على العملية (2400) لا بسعر العقد
   const cl = st.lines.find(x => x.svc === 'استبدال كمبروسر');
   eq(!!cl && cl.price === 2400 && cl.total === 2400, true, 'الكمبروسر بعرض السعر');
+  // الإملاء يُوحَّد، والاسم القديم يُربط بخدمة العقد فيُسعَّر (بلاغ 29 نوفمبر: خدمات صفرية)
+  eq(run(`svcNorm_('تعبىة فريون 80 ٪')`), run(`svcNorm_('تعبئة فريون 80%')`));
+  const wo = st.orders.find(o => o.acts.indexOf('تعبئة فريون 60%') !== -1).id;
+  run(`(function(){var o=Db.get('WorkOrders','${wo}');var r=o.report;if(typeof r==='string')r=JSON.parse(r);(Array.isArray(r)?r:[r]).forEach(function(x){if(x&&x.action&&x.action.length)x.action=x.action.concat(['ريموت قديم'])});Db.update('WorkOrders','${wo}',{report:JSON.stringify(r)})})()`);
+  const st2 = run(`apiStatement('${engTok}', '${con}', 'all', Kpi.month(new Date()))`);
+  eq(st2.lines.find(x => x.svc === 'ريموت قديم').price, null); if (!st2.choices.includes('تعبئة فريون 60%')) throw new Error('choices');
+  throws(`apiEngSvcAlias('${acTok}', 'ريموت قديم', 'خدمة خاصة بالعقد')`, '');
+  run(`apiEngSvcAlias('${engTok}', 'ريموت قديم', 'خدمة خاصة بالعقد')`);
+  const st3 = run(`apiStatement('${engTok}', '${con}', 'all', Kpi.month(new Date()))`);
+  eq(st3.lines.find(x => x.svc === 'ريموت قديم'), undefined); eq(st3.lines.find(x => x.svc === 'خدمة خاصة بالعقد').price, 40); eq(st3.missing, 0);
   throws(`apiStatement('${acTok}', '${con}', 'all', '2026-10-01', '2026-10-31')`, 'صلاحية');
 });
 
