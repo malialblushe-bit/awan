@@ -809,20 +809,27 @@ t('التسهيلات: تنبيه الرافع بطلب مفتوح لنفس ال
 });
 
 let waPin, pcPin, mgrTok, supTok;
-t('الإشراف: حساب بلا كلمة مرور، يختار رقمه السري أول مرة، ويُرفض الرقم المحجوز', () => {
-  eq(run(`apiAdmAddUser('${adminTok}', { name: 'مدير الإشراف', role: 'supmgr', username: 'sup.mgr', hotel_ids: ['${HID}'] })`).password, null);
+t('الإشراف: مدير الإشراف بكلمة مرور من فريق التشغيل، والمشرف الميداني بلا كلمة مرور يختار رقمه أول مرة ويُرفض المحجوز', () => {
+  const pw0 = run(`apiAdmAddUser('${adminTok}', { name: 'مدير الإشراف', role: 'supmgr', username: 'sup.mgr', hotel_ids: ['${HID}'] })`).password;
+  if (!pw0) throw new Error('مدير الإشراف بلا كلمة مؤقتة');
   run(`apiAdmAddUser('${adminTok}', { name: 'علي المشرف', role: 'sup', username: 'sup.ali', hotel_ids: ['${HID}'] })`);
-  throws(`apiStaffLogin('sup.mgr', '')`, 'اكتب');
-  throws(`apiSupSetPin('sup.mgr', '111111')`, 'أصعب');
+  throws(`apiSupSetPin('sup.mgr', '135792')`, 'فريق التشغيل');
+  const l = run(`apiStaffLogin('sup.mgr', '${pw0}')`); eq(l.role, 'supmgr'); eq(l.must, true);
+  run(`apiChangePassword('${l.token}', 'Supmgr#2026x')`);
+  mgrTok = run(`apiStaffLogin('sup.mgr', 'Supmgr#2026x')`).token;
+  eq(run(`apiEngBoot('${mgrTok}')`).supmgr, true);
+  eq(run(`apiSupBoot('${mgrTok}')`).me.role, 'supmgr');
+  throws(`apiSupSetPin('sup.ali', '111111')`, 'أصعب');
   throws(`apiSupSetPin('nobody', '135792')`, 'غير معرّف');
-  throws(`apiSupSetPin('sup.mgr', '${acPin}')`, 'محجوز');
-  mgrTok = run(`apiSupSetPin('sup.mgr', '135792')`).token;
-  throws(`apiSupSetPin('sup.mgr', '246813')`, 'محدد من قبل');
-  throws(`apiSupSetPin('sup.ali', '135792')`, 'محجوز');
+  throws(`apiSupSetPin('sup.ali', '${acPin}')`, 'محجوز');
   supTok = run(`apiSupSetPin('sup.ali', '246813')`).token;
-  const r = run(`apiPinWebLogin('135792')`); eq(r.kind, 'sup'); eq(r.boot.me.role, 'supmgr');
+  throws(`apiSupSetPin('sup.ali', '135792')`, 'محدد من قبل');
+  const r = run(`apiPinWebLogin('246813')`); eq(r.kind, 'sup'); eq(r.boot.me.role, 'sup');
   eq(run(`apiPinWebLogin('${acPin}')`).kind, 'con');
-  const u = run(`apiAdmBoot('${adminTok}')`).users.find(x => x.username === 'sup.ali'); eq(u.pinSet, true);
+  const us = run(`apiAdmBoot('${adminTok}')`).users;
+  eq(us.find(x => x.username === 'sup.ali').pinSet, true); eq(us.find(x => x.username === 'sup.mgr').pinSet, null);
+  const mid = us.find(x => x.username === 'sup.mgr').id;
+  throws(`apiAdmEditUser('${adminTok}', '${mid}', { role: 'sup' })`, 'نوع الدخول');
 });
 
 t('النفايات: باركود منطقة النفايات بتحقق الموقع، للمتعهد أو المشرف، والأسئلة الأربعة والتقييم', () => {
@@ -1544,7 +1551,7 @@ t('القفل للكتابة فقط: الدخول بلا قفل، والإقلا
   const ss = run(`Db.ss()`);
   // الدخول بالرقم: لا قراءة واحدة تحت القفل
   run(`Db.reset()`); let l0 = lockStat.lockedReads;
-  const lg = run(`apiPinWebLogin('135792')`); eq(lg.kind, 'sup'); if (!lg.boot.me) throw new Error('boot');
+  const lg = run(`apiPinWebLogin('246813')`); eq(lg.kind, 'sup'); if (!lg.boot.me) throw new Error('boot');
   eq(lockStat.lockedReads - l0, 0, 'login reads under lock');
   // بلاغ إشراف: الكتابة تحت القفل، والإقلاع بعده (أغلب القراءات خارج القفل)، والرد خفيف
   const zone = run(`Db.all('Rooms').find(r => r.hotel_id === '${HID}').room_id`);

@@ -145,6 +145,10 @@ function upgradeSchema_() {
   Db.reset();
   seedMissingLists_();
   Db.all('Hotels').forEach(function (h) { ensureCorridors_(h.hotel_id); });
+  // v47: مدير الإشراف يدخل بكلمة مرور من «فريق التشغيل»: رقمه القديم يُلغى ويصير «لم يدخل بعد» حتى تُرسل له بيانات الدخول
+  if (Number(Db.setting('schema_version')) < 47) {
+    Db.all('Users', function (u) { return u.role === 'supmgr' && !u.temp_until; }).forEach(function (u) { Db.update('Users', u.user_id, { secret_hash: '', salt: '', must_change: true }); });
+  }
   // v37: خدمات التكييف صارت لكل عقد (كانت قائمة عامة واحدة): تُنسخ القائمة الحالية لكل عقد تكييف بلا خدمات
   if (Number(Db.setting('schema_version')) < 37) {
     var seedSv = svcSeed_();
@@ -463,6 +467,7 @@ function engBoot_raw(s) {
 }
 
 function apiEngBoot(token) {
+  var s0 = Auth.session(token); if (s0 && s0.role === 'supmgr') return { supmgr: true };   // مدير الإشراف دخل من فريق التشغيل: الواجهة تنتقل لصفحة الإشراف
   var s = Auth.need(token, STAFF_ROLES.concat(['fin'])); ensureSchemaVersion_();
   if (s.role === 'fin') { var u = Db.get('Users', s.id) || {}; return { me: { name: u.name || '', role: 'fin', lang: u.lang || 'ar' }, fin: true, hotels: [] }; }
   return engBoot_(s);
@@ -841,7 +846,7 @@ function admBoot_(part) {
     }),
     users: part ? undefined : Db.all('Users').map(function (u) {
       return { id: u.user_id, name: u.name, role: u.role, title: u.title || '', edits: (function () { try { return JSON.parse(u.edit_log || '[]').length; } catch (e) { return 0; } })(), username: u.username, email: u.email || '', hotels: Orders.csv(u.hotel_ids), active: String(u.active).toUpperCase() !== 'FALSE',
-        pinSet: Auth.isSup(u.role) ? (!!u.secret_hash && !Orders.truthy(u.must_change)) : null,
+        pinSet: Auth.pinRole(u.role) ? (!!u.secret_hash && !Orders.truthy(u.must_change)) : null,
         pending: credPending_(u), sentAt: u.sent_at ? new Date(u.sent_at).getTime() : null };
     }),
     pending: Db.all('Lists', function (l) { return l.status === 'pending'; }).length,
@@ -1424,7 +1429,7 @@ function conMail_(conId, p) {
 
 /** رسالة بيانات الدخول لمستخدم: الموظف بكلمة مؤقتة جديدة، والإشراف بخطوات اختيار رقمه */
 function userCredMsg_(u, pw) {
-  var sup = Auth.isSup(u.role);
+  var sup = Auth.pinRole(u.role);
   var ids = Orders.csv(u.hotel_ids), hs = ids.map(function (h) { return (Db.get('Hotels', h) || {}).name || ''; }).filter(String);
   var ld = ids.length > 0 && ids.every(function (h) { return siteKind_(Db.get('Hotels', h)) === 'laundry'; });
   return Mail.creds(sup ? 'sup' : 'staff', { to: String(u.email).trim(), name: u.name, role: u.role, laundry: ld, login: String(u.email || u.username).trim(), password: pw, url: webUrl_(), hotels: hs });
@@ -1439,7 +1444,7 @@ function apiAdmSendCreds(token, ids) {
     return us.map(function (u) {
       if (!String(u.email || '').trim()) return { id: u.user_id, name: u.name, err: 'لا بريد مسجل.' };
       if (String(u.active).toUpperCase() === 'FALSE') return { id: u.user_id, name: u.name, err: 'الحساب موقوف.' };
-      if (Auth.isSup(u.role)) {
+      if (Auth.pinRole(u.role)) {
         if (Auth.pinSet(u)) return { id: u.user_id, name: u.name, err: 'اختار رقمه السري من قبل. لإعادة التعيين استخدم «إعادة تعيين الرقم السري».' };
         return { id: u.user_id, name: u.name, msg: userCredMsg_(u, '') };
       }
@@ -1459,7 +1464,7 @@ function apiAdmSendCreds(token, ids) {
 /** لم يدخل بعد: له بريد، نشط، والموظف لم يغيّر كلمته المؤقتة، والمشرف لم يختر رقمه */
 function credPending_(u) {
   if (!String(u.email || '').trim() || String(u.active).toUpperCase() === 'FALSE') return false;
-  return Auth.isSup(u.role) ? !Auth.pinSet(u) : Orders.truthy(u.must_change);
+  return Auth.pinRole(u.role) ? !Auth.pinSet(u) : Orders.truthy(u.must_change);
 }
 
 function apiAdmAddUser(token, d) {
@@ -1502,7 +1507,8 @@ function apiAdmEditUser(token, userId, d) {
     d = d || {};
     var role = d.role || u.role, hs = (d.hotel_ids || []).filter(function (h) { return Db.get('Hotels', h); });
     if (['admin', 'engineer', 'management', 'gm', 'om', 'duty', 'fo', 'supmgr', 'sup', 'fin'].indexOf(role) === -1) throw new Error('دور غير معروف.');
-    if (Auth.isSup(role) !== Auth.isSup(u.role)) throw new Error('لا يتحول حساب الإشراف (يدخل برقم) إلى حساب بكلمة مرور أو العكس: أنشئ حساباً جديداً.');
+    if (Auth.isSup(role) !== Auth.isSup(u.role)) throw new Error('لا يتحول حساب الإشراف إلى حساب الفريق أو العكس: أنشئ حساباً جديداً.');
+    if (Auth.pinRole(role) !== Auth.pinRole(u.role)) throw new Error('لا يتغير نوع الدخول بالتعديل (المشرف الميداني برقم، ومدير الإشراف بكلمة مرور): أنشئ حساباً جديداً.');
     if (!hs.length && ['admin', 'management', 'fin'].indexOf(role) === -1) throw new Error('اختر فندقاً واحداً على الأقل.');
     var s = Auth.need(token), me = Db.get('Users', s.id) || {};
     if (u.user_id === s.id && role !== u.role) throw new Error('لا تغيّر دورك أنت.');

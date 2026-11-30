@@ -130,9 +130,11 @@ var Auth = (function () {
   // ───────── الإشراف: مدير الإشراف والمشرف الميداني ─────────
   var SUP_ROLES = ['supmgr', 'sup'];
   function isSup(role) { return SUP_ROLES.indexOf(role) !== -1; }
+  /** الدخول بالرقم السري: المشرف الميداني فقط. مدير الإشراف يدخل من «فريق التشغيل» بكلمة مرور (قرار صاحب المشروع 30 نوفمبر) */
+  function pinRole(role) { return role === 'sup'; }
   function pinSet_(u) { return !!u.secret_hash && !(u.must_change === true || String(u.must_change).toUpperCase() === 'TRUE'); }
   function supTaken_(pin, exceptId) {
-    return Db.all('Users', function (u) { return isSup(u.role) && u.user_id !== exceptId && pinSet_(u); })
+    return Db.all('Users', function (u) { return pinRole(u.role) && u.user_id !== exceptId && pinSet_(u); })
       .some(function (u) { return hash(pin, u.salt) === u.secret_hash; });
   }
   /** الرقم السري محجوز لمتعهد أو مشرف آخر؟ (الرقم وحده يعرّف صاحبه، فلا يتكرر) */
@@ -158,6 +160,7 @@ var Auth = (function () {
     guard_('sps_' + u);
     var user = byLogin_(u, function (r) { return isSup(r.role); });
     if (!user || String(user.active).toUpperCase() === 'FALSE') { fail_('sps_' + u); throw new Error('اسم الدخول غير معرّف للإشراف. راجع مشرف النظام.'); }
+    if (!pinRole(user.role)) throw new Error('مدير الإشراف يدخل من «فريق التشغيل» باسم الدخول وكلمة المرور المرسلة إلى بريده.');
     if (pinSet_(user)) throw new Error('رقمك السري محدد من قبل. ادخل به، أو اطلب من مشرف النظام إعادة تعيينه إن نسيته.');
     if (!/^\d{6}$/.test(pin)) throw new Error('الرقم السري 6 أرقام.');
     if (weakPin_(pin)) throw new Error('اختر رقماً أصعب: لا تكرار ولا تسلسل.');
@@ -172,7 +175,7 @@ var Auth = (function () {
     pin = String(pin || '').trim();
     var user = null;
     if (/^\d{6}$/.test(pin)) {
-      user = Db.find('Users', function (u) { return isSup(u.role) && String(u.active).toUpperCase() !== 'FALSE' && pinSet_(u) && hash(pin, u.salt) === u.secret_hash; });
+      user = Db.find('Users', function (u) { return pinRole(u.role) && String(u.active).toUpperCase() !== 'FALSE' && pinSet_(u) && hash(pin, u.salt) === u.secret_hash; });
     }
     if (!user) return null;
     return { token: newSession_({ role: user.role, id: user.user_id }), user: user };
@@ -257,8 +260,8 @@ var Auth = (function () {
     if (Db.find('Users', function (r) { return String(r.username).toLowerCase() === u || String(r.email || '').trim().toLowerCase() === u; })) throw new Error('اسم الدخول مستخدم من قبل.');
     if (emailTaken(email, '')) throw new Error('البريد مسجل لمستخدم آخر.');
     if (['admin', 'engineer', 'management', 'gm', 'om', 'duty', 'fo', 'supmgr', 'sup', 'fin'].indexOf(role) === -1) throw new Error('دور غير معروف.');
-    if (isSup(role)) {
-      // الإشراف بلا كلمة مرور: يختار رقمه السري عند أول دخول
+    if (pinRole(role)) {
+      // المشرف الميداني بلا كلمة مرور: يختار رقمه السري عند أول دخول
       return { user: Db.insert('Users', { name: String(name || '').trim(), role: role, username: u, email: email || '', hotel_ids: hotelIds || '',
         secret_hash: '', salt: '', must_change: true, failed: 0, lang: 'ar', active: true }), password: null };
     }
@@ -272,7 +275,7 @@ var Auth = (function () {
 
   function resetUser(userId) {
     var usr = Db.get('Users', userId);
-    if (usr && isSup(usr.role)) { Db.update('Users', userId, { secret_hash: '', salt: '', must_change: true }); return null; }
+    if (usr && pinRole(usr.role)) { Db.update('Users', userId, { secret_hash: '', salt: '', must_change: true }); return null; }
     var pw = tempPassword_(), st = salt_();
     Db.update('Users', userId, { secret_hash: hash(pw, st), salt: st, must_change: true, temp_until: tempUntil_() });
     return pw;
@@ -282,6 +285,6 @@ var Auth = (function () {
     hash: hash, validPassword: validPassword, session: session, need: need, logout: logout,
     conLogin: conLogin, conWebLogin: conWebLogin, setPin: setPin, setLeadPin: setLeadPin, staffLogin: staffLogin, changePassword: changePassword,
     createUser: createUser, resetUser: resetUser, emailTaken: emailTaken, pinSet: pinSet_,
-    isSup: isSup, pinTaken: pinTaken, supSetPin: supSetPin, supLogin: supLogin, pinWebLogin: pinWebLogin
+    isSup: isSup, pinRole: pinRole, pinTaken: pinTaken, supSetPin: supSetPin, supLogin: supLogin, pinWebLogin: pinWebLogin
   };
 })();
