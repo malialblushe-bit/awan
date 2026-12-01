@@ -178,12 +178,13 @@ function apiReqBoot(code) {
     hotel: { code: h.code, name: h.name, towers: towersOf_(h), brand: h.brand || 'nawazi' },
     floors: floorsOf_(h.hotel_id),
     elevators: elevatorsOf_(h.hotel_id),
-    has: { ac: !!Orders.activeContract(h.hotel_id, 'ac'), el: !!Orders.activeContract(h.hotel_id, 'el'), pc: !!Orders.activeContract(h.hotel_id, 'pc') },
+    has: { ac: !!Orders.activeContract(h.hotel_id, 'ac'), el: !!Orders.activeContract(h.hotel_id, 'el'), pc: !!Orders.activeContract(h.hotel_id, 'pc'), sf: !!Orders.activeContract(h.hotel_id, 'sf') },
     pests: listsFor_('pc').pest,
-    syms: { ac: listsFor_('ac').sym, el: listsFor_('el').sym },
+    syms: { ac: listsFor_('ac').sym, el: listsFor_('el').sym, sf: listsFor_('sf').sym },
+    sfu: Safety.units(h.hotel_id), sf: Safety.meta(),
     // الطلبات المفتوحة (موقعها فقط) لتنبيه الرافع إن كان نفس الموقع مرفوعاً
     open: Db.all('WorkOrders', function (o) { return o.hotel_id === h.hotel_id && Orders.OPEN.indexOf(o.status) !== -1; }).map(function (o) {
-      return { id: o.wo_id, type: o.type, floor_id: o.floor_id, room: String(o.room || ''), equip: o.equip || '', sym: o.symptom || '' };
+      return { id: o.wo_id, type: o.type, floor_id: o.floor_id, room: String(o.room || ''), equip: o.equip || '', sym: o.symptom || '', sys: o.sys || '' };
     }),
     i18n: i18nPairs_()
   };
@@ -208,15 +209,18 @@ function apiSvcPestFlag(token, d) {
 function apiReqSubmit(code, d) {
   return Db.withLock(function () {
     var h = Orders.hotelByCode(code);
-    if (['ac', 'el'].indexOf(d.type) === -1) throw new Error('اختر نوع المشكلة.');
+    if (['ac', 'el', 'sf'].indexOf(d.type) === -1) throw new Error('اختر نوع المشكلة.');
     if (!String(d.name || '').trim()) throw new Error('اكتب اسمك.');
+    if (d.type === 'sf' && !Safety.isSys(d.sys)) throw new Error('اختر النظام.');
+    if (d.type === 'sf' && !Safety.SEV[d.sev]) throw new Error('اختر الوضع.');
+    if (d.type === 'sf' && !d.floor_id) throw new Error('اختر الدور أو المكان.');
     if (!d.symptom && !String(d.description || '').trim()) throw new Error('اختر المشكلة أو اكتب وصفها.');
     var photos = savePhotos_(d.photos, 'REQ');
     // لا طلب مكرر (قرار صاحب المشروع 26 نوفمبر): طلب مفتوح على المصعد نفسه أو الموقع نفسه ← يُضاف التوصيف إليه ولا يُنشأ جديد
-    var dup = Orders.dupOpen(h.hotel_id, d.type, d.floor_id, d.room, d.equip);
-    if (dup) { var dr = Orders.addToDup(dup, String(d.name).trim(), d.symptom, d.description, d.trapped === 'yes', photos); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); return dr; }
+    var dup = Orders.dupOpen(h.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
+    if (dup) { var dr = Orders.addToDup(dup, String(d.name).trim(), d.symptom, d.description, d.trapped === 'yes', photos, d.sev); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return dr; }
     var r = Orders.create({
-      hotel_id: h.hotel_id, type: d.type, kind: 'corrective', source: 'requester',
+      hotel_id: h.hotel_id, type: d.type, kind: 'corrective', source: 'requester', sys: d.sys, sev: d.sev,
       floor_id: d.floor_id, room: d.room, equip: d.equip, symptom: d.symptom, trapped: d.trapped === 'yes',
       requester: String(d.name).trim(), description: d.description, photos: photos
     }, String(d.name).trim());
@@ -226,7 +230,7 @@ function apiReqSubmit(code, d) {
     return {
       id: r.order.wo_id,
       con: con ? con.name : '',
-      resp: r.contract ? (r.order.trapped ? 0 : Number(r.order.priority === 'urgent' ? r.contract.resp_urgent : r.contract.resp_normal)) : null
+      resp: r.contract ? (r.order.trapped ? 0 : d.type === 'sf' ? (Safety.respTarget(r.contract, r.order.sev) || null) : Number(r.order.priority === 'urgent' ? r.contract.resp_urgent : r.contract.resp_normal)) : null
     };
   });
 }
@@ -304,6 +308,8 @@ function conBoot_raw(s) {
         if (c.type === 'ac') { var cp = pricesOf_(c), pk = {}, anyP = false; Object.keys(cp).forEach(function (k) { if (cp[k] !== '' && cp[k] != null && !isNaN(Number(cp[k]))) { pk[svcNorm_(k)] = 1; anyP = true; } });
           // الخدمة بلا سعر في العقد = غير مشمولة، فلا تظهر للفني (بلاغ 29 نوفمبر)
           hotels[hid].cons = { ac: { services: svcOf_(c).filter(function (x) { return !anyP || pk[svcNorm_(x.ar)] || x.ar === REPL_.comp || x.ar === REPL_.unit; }) } }; }
+        // السلامة: وحدات الفندق وخطة الفحص الدوري لكل نظام
+        if (c.type === 'sf') { hotels[hid].sfu = Safety.units(hid); hotels[hid].sfpm = Safety.pmPlan(c); }
       }
     });
   });
@@ -357,6 +363,7 @@ function conBoot_raw(s) {
       target: (hotels[s.hotel_id] || {}).resp || null
     },
     lists: listsFor_(con.type),
+    sf: con.type === 'sf' ? Safety.meta() : undefined,
     i18n: i18nPairs_()
   };
 }
@@ -442,16 +449,18 @@ function engBoot_raw(s) {
     hotels: myHotels.map(function (id) {
       var h = R.hotels[id] || {};
       var cons = {};
-      ['ac', 'el'].forEach(function (t) {
+      ['ac', 'el', 'sf'].forEach(function (t) {
         var c = Orders.activeContract(id, t);
-        if (c) cons[t] = { name: (R.cons[c.con_id] || {}).name || '', resp: Number(c.resp_normal) || null, urgent: Number(c.resp_urgent) || null, prices: pricesOf_(c), services: t === 'ac' ? svcOf_(c) : [], pm: t === 'el' ? (Number(c.pm_per_month) || 0) : 0 };
+        if (c) cons[t] = { name: (R.cons[c.con_id] || {}).name || '', resp: Number(c.resp_normal) || null, urgent: Number(c.resp_urgent) || null, prices: pricesOf_(c), services: t === 'ac' ? svcOf_(c) : [], pm: t === 'el' ? (Number(c.pm_per_month) || 0) : 0,
+          sev: t === 'sf' ? { cr: Safety.respTarget(c, 'cr'), md: Safety.respTarget(c, 'md'), mn: Safety.respTarget(c, 'mn') } : undefined, sfpm: t === 'sf' ? Safety.pmPlan(c) : undefined };
       });
-      return { id: id, name: h.name, brand: h.brand || 'nawazi', kind: siteKind_(h), floors: floorsOf_(id), elevators: elevatorsOf_(id), cons: cons };
+      return { id: id, name: h.name, brand: h.brand || 'nawazi', kind: siteKind_(h), floors: floorsOf_(id), elevators: elevatorsOf_(id), sfu: cons.sf ? Safety.units(id) : [], cons: cons };
     }),
     orders: orders,
     cons: Object.keys(R.cons).map(function (k) { var c = R.cons[k]; return { id: c.con_id, name: c.name, type: c.type }; }),
     reasons: listsFor_('ac').reject.map(function (x) { return x.ar; }),
-    syms: { ac: listsFor_('ac').sym.map(function (x) { return x.ar; }), el: listsFor_('el').sym.map(function (x) { return x.ar; }) },
+    syms: { ac: listsFor_('ac').sym.map(function (x) { return x.ar; }), el: listsFor_('el').sym.map(function (x) { return x.ar; }), sf: listsFor_('sf').sym.map(function (x) { return x.ar; }) },
+    sf: Safety.meta(),
     cas: Quality.list(R, function (c) { return myHotels.indexOf(c.hotel_id) !== -1; }),
     notes: notesFor_(s, myHotels, 'maint'),
     water: Water.staffBoot(s, myHotels),
@@ -570,9 +579,9 @@ function apiEngCreate(token, d) {
   var s = Auth.need(token, ['admin', 'engineer']);
   d.photos = savePhotos_(d.photos, 'ENG');
   return act_(function () {
-    if (d.type === 'ac' || d.type === 'el') {
-      var dup = Orders.dupOpen(d.hotel_id, d.type, d.floor_id, d.room, d.equip);
-      if (dup) { var me = Db.get('Users', s.id) || {}; var dr = Orders.addToDup(dup, me.name || s.id, d.symptom, d.description, d.trapped === 'yes', d.photos || []); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); return { id: dup.wo_id, dup: dr.dup }; }
+    if (d.type === 'ac' || d.type === 'el' || d.type === 'sf') {
+      var dup = Orders.dupOpen(d.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
+      if (dup) { var me = Db.get('Users', s.id) || {}; var dr = Orders.addToDup(dup, me.name || s.id, d.symptom, d.description, d.trapped === 'yes', d.photos || [], d.sev); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return { id: dup.wo_id, dup: dr.dup }; }
     }
     var id = Orders.engCreate(s, d);
     Kpi.touch([id]);
@@ -663,7 +672,7 @@ function apiKpiBoot(token) {
     hotels: Object.keys(hs).map(function (k) { return hs[k]; }),
     month: Kpi.month(new Date()), window: Number(Db.setting('repeat_window_days')) || 30,
     prices: s.role === 'contractor' ? {} : (function () { var p = {}; R.contracts.slice().sort(function (a, b) { return Orders.ms(a.created_at) - Orders.ms(b.created_at); }).forEach(function (c) { var m = pricesOf_(c); Object.keys(m).forEach(function (k) { p[c.con_id + '|' + k] = Number(m[k]); }); }); return p; })(),
-    pmTarget: (function () { var t = {}; R.contracts.forEach(function (c) { if (Number(c.pm_per_month) > 0) Orders.csv(c.hotel_ids).forEach(function (h) { t[c.con_id + '|' + h] = Number(c.pm_per_month); }); }); return t; })()
+    pmTarget: (function () { var t = {}; R.contracts.forEach(function (c) { var pv = c.type === 'sf' ? Object.keys(Safety.pmPlan(c)).reduce(function (a, k) { return a + Safety.pmPlan(c)[k]; }, 0) : Number(c.pm_per_month); if (pv > 0) Orders.csv(c.hotel_ids).forEach(function (h) { t[c.con_id + '|' + h] = pv; }); }); return t; })()
   };
 }
 
@@ -815,6 +824,7 @@ function admBoot_(part) {
         lat: h.lat === '' || h.lat == null ? '' : Number(h.lat), lng: h.lng === '' || h.lng == null ? '' : Number(h.lng),
         geo_radius: Number(h.geo_radius) || '', geo_con: Orders.truthy(h.geo_con), wa_carts: Number(h.wa_carts) || '',
         tg: !!h.tg_chat, tg_code: h.tg_code || '', tgErr: h.tg_chat ? Tg.lastErr(h.hotel_id) : null, wt: !!Orders.activeContract(h.hotel_id, 'wt'),
+        tgSf: !!h.tg_sf, tg_sf_code: h.tg_sf_code || '', sfu: Safety.units(h.hotel_id),
         floors: layout, elevatorCards: elevs, elevators: elevs.map(function (e) { return e.name; }),
         totals: {
           floors: layout.length,
@@ -838,7 +848,8 @@ function admBoot_(part) {
             resp_normal: x.resp_normal, resp_urgent: x.resp_urgent, pm: x.pm_per_month, type: x.type, prices: pricesOf_(x), services: svcOf_(x), wa_per_week: Number(x.wa_per_week) || 0,
             lead: x.lead_name || '', leadPin: !!x.lead_pin_hash, season: Water.seasonOf(x),
             mf: x.measure_from ? (x.measure_from instanceof Date ? Utilities.formatDate(x.measure_from, 'Asia/Riyadh', 'yyyy-MM-dd') : String(x.measure_from).slice(0, 10)) : '',
-            sla: { resp_normal: x.resp_normal, resp_urgent: x.resp_urgent, sla_repair: x.sla_repair, sla_rescue: x.sla_rescue, sla_pest: x.sla_pest, cls_ex: x.cls_ex, cls_good: x.cls_good, cls_ok: x.cls_ok },
+            sla: { resp_normal: x.resp_normal, resp_urgent: x.resp_urgent, sla_repair: x.sla_repair, sla_rescue: x.sla_rescue, sla_pest: x.sla_pest, cls_ex: x.cls_ex, cls_good: x.cls_good, cls_ok: x.cls_ok,
+              resp_cr: x.resp_cr, resp_md: x.resp_md, resp_mn: x.resp_mn, sf_pm: x.type === 'sf' ? Safety.pmPlan(x) : undefined, sf_tiers: x.type === 'sf' ? Safety.tierWeights(x) : undefined },
             pay: { value: Number(x.value) || 0, mode: x.pay_mode || '', days: x.pay_days === '' || x.pay_days == null ? 30 : Number(x.pay_days), plan: Pay.planOf(x) }
           };
         })
@@ -854,6 +865,7 @@ function admBoot_(part) {
       .sort(function (a, b) { return Number(a.sort) - Number(b.sort); })
       .map(function (l) { return { id: l.item_id, type: l.type, list: l.list, ar: String(l.ar), en: String(l.en || ''), price: l.price === '' || l.price == null ? '' : Number(l.price), status: l.status, by: l.created_by || '' }; }),
     thresholds: part ? undefined : Kpi.thresholds(),
+    sf: Safety.meta(),
     tgBot: Tg.bot(),
     mailFrom: String(Db.setting('mail_from') || '')
   };
@@ -1194,6 +1206,16 @@ function apiAdmSaveContractPrices(token, contractId, prices, services, reason, e
 }
 
 /** معايير القياس للعقد: أزمنة الخدمة وعتبات التصنيف */
+/** السلامة: وحدات أنظمة الفندق (إضافة · تعديل · حذف · تكرار لكل دور) */
+function apiAdmSafetyUnit(token, hotelId, d) {
+  return adm_(token, function () {
+    if (!Db.get('Hotels', hotelId)) throw new Error('الفندق غير موجود.');
+    d = d || {};
+    if (d.copy) return { n: Safety.copyPerFloor(hotelId, d) };
+    return { id: Safety.saveUnit(hotelId, d) };
+  });
+}
+
 function apiAdmSaveSla(token, contractId, d) {
   return adm_(token, function () {
     var c = Db.get('Contracts', contractId);
@@ -1206,10 +1228,16 @@ function apiAdmSaveSla(token, contractId, d) {
       sla_pest: num(d.sla_pest, 1, 720, 'زمن المعالجة بالساعات.'),
       cls_ex: num(d.cls_ex, 1, 100, 'عتبة ممتاز من 1 إلى 100.'), cls_good: num(d.cls_good, 1, 100, 'عتبة جيد من 1 إلى 100.'), cls_ok: num(d.cls_ok, 1, 100, 'عتبة مقبول من 1 إلى 100.')
     };
+    // السلامة: الاستجابة بالتصنيف، والفحص الدوري لكل نظام، وأوزان مستويات الأهمية داخل الجاهزية (تُعرَّف لكل عقد)
+    if (c.type === 'sf') {
+      p.resp_cr = num(d.resp_cr, 1, 10080, 'زمن الاستجابة للحرج بالدقائق.'); p.resp_md = num(d.resp_md, 1, 10080, 'زمن الاستجابة للمتوسط بالدقائق.'); p.resp_mn = num(d.resp_mn, 1, 20160, 'زمن الاستجابة للبسيط بالدقائق.');
+      if (d.sf_pm) { var pmO = {}; Safety.ORDER.forEach(function (k) { var v = num((d.sf_pm || {})[k], 0, 31, 'زيارات الفحص في الشهر من 0 إلى 31.'); pmO[k] = v === '' || v === undefined ? 0 : v; }); p.sf_pm = JSON.stringify(pmO); }
+      if (d.sf_tiers) { var tO = {}; [1, 2, 3].forEach(function (k) { var v = num((d.sf_tiers || {})[k], 0, 100, 'وزن المستوى من 0 إلى 100.'); tO[k] = v === '' || v === undefined ? Safety.TIERS[k] : v; }); if (!(tO[1] + tO[2] + tO[3] > 0)) throw new Error('أوزان المستويات كلها صفر.'); p.sf_tiers = JSON.stringify(tO); }
+    } else { delete p.resp_cr; }
     Object.keys(p).forEach(function (k) { if (p[k] === undefined) delete p[k]; });
     var ex = p.cls_ex || Number(c.cls_ex) || 90, gd = p.cls_good || Number(c.cls_good) || 80, ok = p.cls_ok || Number(c.cls_ok) || 70;
     if (!(ex > gd && gd > ok)) throw new Error('العتبات تنازلية: ممتاز > جيد > مقبول.');
-    if (c.type === 'wa' || c.type === 'pc' || c.type === 'wt') { delete p.resp_normal; delete p.resp_urgent; }
+    if (c.type === 'wa' || c.type === 'pc' || c.type === 'wt' || c.type === 'sf') { delete p.resp_normal; delete p.resp_urgent; }
     var bf = {}; Object.keys(p).forEach(function (k) { bf[k] = c[k]; });
     ctrLog_(token, c, 'sla', bf, p, d.reason);
     Db.update('Contracts', contractId, p);
@@ -1278,13 +1306,13 @@ function apiAdmSaveContract(token, d) {
       conId = c.con_id;
       pin = Auth.setPin(conId);
     }
-    var leadNm = (d.type === 'el' || d.type === 'pc') ? String(d.lead_name || '').trim() : '';
+    var leadNm = (d.type === 'el' || d.type === 'pc' || d.type === 'sf') ? String(d.lead_name || '').trim() : '';
     var ctr = Db.insert('Contracts', {
       con_id: conId, type: d.type, hotel_ids: d.hotel_ids.join(','), elevator_ids: (d.elevator_ids || []).join(','),
       start: new Date(d.start + 'T00:00:00'), end: new Date(d.end + 'T00:00:00'), alert_days: Number(d.alert_days) || 60,
       resp_normal: Number(d.resp_normal) || 30, resp_urgent: Number(d.resp_urgent) || 15, pm_per_month: Number(d.pm_per_month) || 0,
       prev_contract_id: d.prev_contract_id || '', created_at: new Date(), prices: cleanPrices_(d.prices), services: d.type === 'ac' ? (svcClean_(d.services).length ? svcClean_(d.services) : svcSeed_()) : '', wa_per_week: Number(d.wa_per_week) || '',
-      lead_name: (d.type === 'el' || d.type === 'pc') ? String(d.lead_name || '').trim() : '',
+      lead_name: (d.type === 'el' || d.type === 'pc' || d.type === 'sf') ? String(d.lead_name || '').trim() : '',
       measure_from: /^\d{4}-\d{2}-\d{2}$/.test(String(d.measure_from || '')) ? d.measure_from : ''
     });
     ctrLog_(token, ctr, 'new', {}, { type: d.type, hotel_ids: d.hotel_ids.join(','), start: d.start, end: d.end, prev_contract_id: d.prev_contract_id || '' }, d.prev_contract_id ? 'تجديد' : '', { noReason: true, always: true });
@@ -1402,7 +1430,7 @@ function apiAdmEditContract(token, contractId, d) {
 function apiAdmLeadPin(token, contractId, name) {
   return adm_(token, function () {
     var c = Db.get('Contracts', contractId);
-    if (!c || (c.type !== 'el' && c.type !== 'pc')) throw new Error('قائد الفريق لعقود المصاعد والمكافحة.');
+    if (!c || (c.type !== 'el' && c.type !== 'pc' && c.type !== 'sf')) throw new Error('قائد الفريق لعقود المصاعد والسلامة والمكافحة.');
     name = String(name || c.lead_name || '').trim();
     if (!name) throw new Error('اكتب اسم قائد الفريق.');
     ctrLog_(token, c, 'lead', { lead_name: c.lead_name || '' }, { lead_name: name }, '', { noReason: true });
@@ -1539,17 +1567,17 @@ function apiAdmSaveHotelOps(token, hotelId, d) {
 
 /** تيليجرام: مفتاح البوت (يُحفظ في خصائص السكربت) ورمز ربط مجموعة الفندق */
 function apiAdmTgSetup(token, botToken) { return adm_(token, function () { return { bot: Tg.setup(botToken) }; }); }
-function apiAdmTgCode(token, hotelId) {
+function apiAdmTgCode(token, hotelId, sf) {
   return adm_(token, function () {
     if (!Tg.on()) throw new Error('اربط البوت أولاً بمفتاحه.');
     if (!Db.get('Hotels', hotelId)) throw new Error('الفندق غير موجود.');
-    return { code: Tg.newCode(hotelId) };
+    return { code: Tg.newCode(hotelId, !!sf) };
   });
 }
 function apiAdmMailFrom(token, addr) { return adm_(token, function () { return { from: Mail.setFrom(addr) }; }); }
-function apiAdmTgTest(token, hotelId) { return adm_(token, function () { var r = Tg.test(hotelId); r.missing = Tg.missing(hotelId).length; return r; }); }
+function apiAdmTgTest(token, hotelId, sf) { return adm_(token, function () { var r = Tg.test(hotelId, !!sf); r.missing = sf ? 0 : Tg.missing(hotelId).length; return r; }); }
 function apiAdmTgRepost(token, hotelId) { return adm_(token, function () { var n = Tg.repost(hotelId); return { n: n, left: Tg.missing(hotelId).length, err: (Tg.lastErr(hotelId) || {}).desc || '' }; }); }
-function apiAdmTgUnlink(token, hotelId) { return adm_(token, function () { Db.update('Hotels', hotelId, { tg_chat: '', tg_code: '' }); return {}; }); }
+function apiAdmTgUnlink(token, hotelId, sf) { return adm_(token, function () { Db.update('Hotels', hotelId, sf ? { tg_sf: '', tg_sf_code: '' } : { tg_chat: '', tg_code: '' }); return {}; }); }
 
 // ───────── اعتماد البنود ─────────
 var LIST_KEYS = ['sym', 'part', 'cause', 'action', 'parts', 'leave', 'reject', 'pest', 'material', 'ftype'];
@@ -1610,7 +1638,7 @@ function apiAdmListSave(token, d) {
       Db.update('Lists', d.id, patch);
       return {};
     }
-    if (['ac', 'el', 'pc', 'all'].indexOf(d.type) === -1 || LIST_KEYS.indexOf(d.list) === -1) throw new Error('اختر القائمة.');
+    if (['ac', 'el', 'sf', 'pc', 'all'].indexOf(d.type) === -1 || LIST_KEYS.indexOf(d.list) === -1) throw new Error('اختر القائمة.');
     var max = 0;
     Db.all('Lists', function (x) { return x.list === d.list; }).forEach(function (x) { max = Math.max(max, Number(x.sort) || 0); });
     Db.insert('Lists', { type: d.type, list: d.list, ar: ar, en: en, price: price_(d.price), status: 'active', created_by: 'admin', sort: max + 1 });

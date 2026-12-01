@@ -1,5 +1,5 @@
 /**
- * Tg.js — أعوان: مجموعة تيليجرام لكل فندق لطلبات التكييف.
+ * Tg.js — أعوان: مجموعة تيليجرام لكل فندق لطلبات التكييف، ومجموعة ثانية لبلاغات السلامة الحرجة وحدها (tg_sf).
  *  - كل طلب تكييف يُنشر في مجموعة الفندق بزر «أستلمه»؛ أول من يضغط يستلمه ويظهر اسمه للجميع وفي أعوان.
  *  - الرسالة تتحدّث مع الحالة (وصل، أُرسل للمطابقة، أُغلق). وتنبيه في المجموعة إن لم يُستلم خلال tg_remind_min.
  *  - الاستقبال بالسحب كل دقيقة (tgPoll بمشغّل زمني)؛ مفتاح البوت في خصائص السكربت لا في الجداول.
@@ -39,7 +39,7 @@ var Tg = (function () {
     else if (o.claimed_by) st = '✅ استلمه ' + esc_(o.claimed_by) + ' · ' + hm_(o.claimed_at);
     else st = '⏳ بانتظار الاستلام</b>\n<i>اضغط «أستلمه» مرة واحدة، ويظهر اسمك هنا خلال دقيقة.</i><b>';
     var resp = v.resp != null ? (v.resp === 0 ? 'فوري' : v.resp + ' د') : '';
-    return '🔔 <b>طلب تكييف</b> · <code>' + o.wo_id + '</code>\n' +
+    return (o.type === 'sf' ? '🚨 <b>بلاغ سلامة حرج</b>' : '🔔 <b>طلب تكييف</b>') + ' · <code>' + o.wo_id + '</code>\n' +
       '📍 ' + esc_(v.loc) + '\n' +
       '📝 ' + esc_(v.title) + (o.description && o.description !== v.title ? ' · ' + esc_(o.description) : '') + '\n' +
       (v.rem ? '🔔 <b>تذكير ×' + v.rem + '</b>: رُفع على هذا الموقع مرة أخرى\n' : '') +
@@ -57,11 +57,15 @@ var Tg = (function () {
   function setErr_(hid, desc) { var m = errs_(); if (desc) m[hid] = { at: Date.now(), desc: String(desc).slice(0, 200) }; else delete m[hid]; props_().setProperty('TG_ERR', JSON.stringify(m)); }
   function lastErr(hid) { return errs_()[hid] || null; }
   /** إرسال لمجموعة الفندق: إن رُقّيت المجموعة إلى «مجموعة خارقة» تغيّر رقمها، فيُحدَّث ويُعاد الإرسال */
-  function send_(h, method, payload) {
-    payload.chat_id = String(h.tg_chat);
+  function fld_(type) { return type === 'sf' ? 'tg_sf' : 'tg_chat'; }
+  /** هل يُنشر الطلب؟ التكييف كله، والسلامة الحرج وحده */
+  function posts_(o) { return o && (o.type === 'ac' || (o.type === 'sf' && o.sev === 'cr')); }
+  function send_(h, method, payload, f) {
+    f = f || 'tg_chat';
+    payload.chat_id = String(h[f]);
     var r = api_(method, payload);
     var nid = r && !r.ok && r.parameters && r.parameters.migrate_to_chat_id;
-    if (nid) { Db.update('Hotels', h.hotel_id, { tg_chat: String(nid) }); h.tg_chat = String(nid); payload.chat_id = String(nid); r = api_(method, payload); }
+    if (nid) { var up = {}; up[f] = String(nid); Db.update('Hotels', h.hotel_id, up); h[f] = String(nid); payload.chat_id = String(nid); r = api_(method, payload); }
     if (method === 'sendMessage') setErr_(h.hotel_id, r && r.ok ? '' : ((r && r.description) || 'لا رد من تيليجرام'));
     return r;
   }
@@ -72,15 +76,15 @@ var Tg = (function () {
     try {
       if (!on()) return false;
       var o = Db.get('WorkOrders', woId);
-      if (!o || o.type !== 'ac' || o.tg_msg) return false;
-      var h = Db.get('Hotels', o.hotel_id);
-      if (!h || !h.tg_chat) return false;
-      var r = send_(h, 'sendMessage', { text: text_(o), parse_mode: 'HTML', reply_markup: keyboard_(o) });
+      if (!posts_(o) || o.tg_msg) return false;
+      var h = Db.get('Hotels', o.hotel_id), F = fld_(o.type);
+      if (!h || !h[F]) return false;
+      var r = send_(h, 'sendMessage', { text: text_(o), parse_mode: 'HTML', reply_markup: keyboard_(o) }, F);
       if (r && r.ok) {
         Db.update('WorkOrders', woId, { tg_msg: r.result.message_id });
         // قائمة صغيرة في الخصائص لما ينتظر الاستلام، حتى لا يُقرأ جدول العمليات كل دقيقة
         var min = Number(Db.setting('tg_remind_min')) || 10, pd = pend_();
-        pd.push({ id: woId, chat: String(h.tg_chat), msg: r.result.message_id, due: Date.now() + min * 60000, min: min });
+        pd.push({ id: woId, chat: String(h[F]), msg: r.result.message_id, due: Date.now() + min * 60000, min: min });
         savePend_(pd);
         return true;
       }
@@ -103,9 +107,9 @@ var Tg = (function () {
       try {
         var o = Db.get('WorkOrders', id);
         if (!o || !o.tg_msg) return;
-        var h = Db.get('Hotels', o.hotel_id);
-        if (!h || !h.tg_chat) return;
-        send_(h, 'editMessageText', { message_id: Number(o.tg_msg), text: text_(o), parse_mode: 'HTML', reply_markup: keyboard_(o) });
+        var h = Db.get('Hotels', o.hotel_id), F = fld_(o.type);
+        if (!h || !h[F]) return;
+        send_(h, 'editMessageText', { message_id: Number(o.tg_msg), text: text_(o), parse_mode: 'HTML', reply_markup: keyboard_(o) }, F);
         n++;
       } catch (e) { /* تجاهل */ }
     });
@@ -131,7 +135,13 @@ var Tg = (function () {
     if (!m) return;
     var code = m[1].toUpperCase();
     var h = Db.find('Hotels', function (x) { return String(x.tg_code || '').toUpperCase() === code; });
-    if (!h) { api_('sendMessage', { chat_id: msg.chat.id, text: 'رمز الربط غير صحيح.' }); return; }
+    var hs = h ? null : Db.find('Hotels', function (x) { return String(x.tg_sf_code || '').toUpperCase() === code; });
+    if (!h && !hs) { api_('sendMessage', { chat_id: msg.chat.id, text: 'رمز الربط غير صحيح.' }); return; }
+    if (hs) {
+      Db.update('Hotels', hs.hotel_id, { tg_sf: String(msg.chat.id), tg_sf_code: '' });
+      api_('sendMessage', { chat_id: msg.chat.id, text: '✅ رُبطت المجموعة بـ ' + hs.name + ' لبلاغات السلامة الحرجة. يستلمها الفني بزر «أستلمه».' });
+      return;
+    }
     Db.update('Hotels', h.hotel_id, { tg_chat: String(msg.chat.id), tg_code: '' });
     api_('sendMessage', { chat_id: msg.chat.id, text: '✅ رُبطت المجموعة بـ ' + h.name + '. ستصل هنا طلبات التكييف، ويستلمها الفني بزر «أستلمه».' });
   }
@@ -169,6 +179,8 @@ var Tg = (function () {
         else if (u.message && u.message.migrate_to_chat_id) {
           var old = String(u.message.chat.id), hm = Db.find('Hotels', function (x) { return String(x.tg_chat) === old; });
           if (hm) Db.update('Hotels', hm.hotel_id, { tg_chat: String(u.message.migrate_to_chat_id) });
+          var hs2 = Db.find('Hotels', function (x) { return String(x.tg_sf) === old; });
+          if (hs2) Db.update('Hotels', hs2.hotel_id, { tg_sf: String(u.message.migrate_to_chat_id) });
         }
         else if (u.message && u.message.text) link_(u.message);
       } catch (e) { /* تجاهل التحديث المعطوب */ }
@@ -195,17 +207,18 @@ var Tg = (function () {
   function bot() { return props_().getProperty('TG_BOT') || ''; }
 
   /** رمز ربط جديد لمجموعة الفندق */
-  function newCode(hotelId) {
-    var c = 'A' + Utilities.getUuid().replace(/\D/g, '').slice(0, 6);
-    Db.update('Hotels', hotelId, { tg_code: c });
+  function newCode(hotelId, sf) {
+    var c = (sf ? 'S' : 'A') + Utilities.getUuid().replace(/\D/g, '').slice(0, 6);
+    Db.update('Hotels', hotelId, sf ? { tg_sf_code: c } : { tg_code: c });
     return c;
   }
 
   /** مشرف النظام: رسالة تجريبية للمجموعة، ويعيد سبب الفشل كما أرسله تيليجرام */
-  function test(hotelId) {
+  function test(hotelId, sf) {
     if (!on()) throw new Error('البوت غير مربوط.');
-    var h = Db.get('Hotels', hotelId); if (!h || !h.tg_chat) throw new Error('المجموعة غير مرتبطة.');
-    var r = send_(h, 'sendMessage', { text: '🧪 رسالة تجريبية من أعوان: هذه المجموعة مرتبطة بـ ' + h.name + '.' });
+    var F = sf ? 'tg_sf' : 'tg_chat';
+    var h = Db.get('Hotels', hotelId); if (!h || !h[F]) throw new Error('المجموعة غير مرتبطة.');
+    var r = send_(h, 'sendMessage', { text: '🧪 رسالة تجريبية من أعوان: هذه المجموعة مرتبطة بـ ' + h.name + (sf ? ' (بلاغات السلامة الحرجة)' : '') + '.' }, F);
     return r && r.ok ? { ok: true } : { ok: false, err: (r && r.description) || 'لا رد من تيليجرام' };
   }
   /** نشر طلبات التكييف المفتوحة لهذا الفندق التي لم تصل للمجموعة */

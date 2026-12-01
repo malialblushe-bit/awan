@@ -32,7 +32,7 @@ var Db = (function () {
 
   // ── (أ) الجداول المرجعية في ذاكرة Google المؤقتة: تتغير نادراً وتُقرأ في كل عملية.
   // لكل جدول رقم إصدار في خصائص السكربت (RV_<الجدول>) يتجدد مع كل كتابة، فلا تُقرأ نسخة قديمة أبداً.
-  var REF = { Settings: 1, Hotels: 1, Floors: 1, Rooms: 1, Elevators: 1, Contractors: 1, Contracts: 1, Lists: 1, Users: 1, Thresholds: 1, PestSchedule: 1 };
+  var REF = { Settings: 1, Hotels: 1, Floors: 1, Rooms: 1, Elevators: 1, SafetyUnits: 1, Contractors: 1, Contracts: 1, Lists: 1, Users: 1, Thresholds: 1, PestSchedule: 1 };
   var CACHE_TTL = 1800, CHUNK = 40000, MAX_CHUNKS = 60, vers = null;
   // (د) كل الجداول في الذاكرة المؤقتة بالآلية نفسها (قرار 20 نوفمبر، علاج البطء): عدا الأرشيف والسجل (كبيران ونادراً ما يُقرآن).
   // مفتاح الإيقاف: خاصية CACHE_ALL = 0 تعيدها للجداول المرجعية وحدها.

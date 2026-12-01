@@ -200,7 +200,7 @@ var Auth = (function () {
     catch (e) { fail_('pin_web'); throw new Error('الرقم السري غير صحيح.'); }
     clear_('pin_web');
     // المصاعد: إن عُيّن قائد فريق فهو ممثل الشركة على الويب، ورقم الشركة للباركود في الفندق فقط (المكافحة مستثناة)
-    if (c.con.type === 'el' && Db.find('Contracts', function (x) { return x.con_id === c.con.con_id && x.type === 'el' && !!x.lead_pin_hash; })) {
+    if ((c.con.type === 'el' || c.con.type === 'sf') && Db.find('Contracts', function (x) { return x.con_id === c.con.con_id && x.type === c.con.type && !!x.lead_pin_hash; })) {
       logout(c.token);
       throw new Error('رقم الشركة للدخول من باركود أعوان في الفندق. من الويب ادخل برقم قائد الفريق.');
     }

@@ -18,6 +18,7 @@ var Kpi = (function () {
   }
   function locKey_(o) {
     if (o.type === 'el') return o.equip ? 'el|' + o.equip : '';
+    if (o.type === 'sf') return o.equip ? 'sf|' + o.equip : (o.sys ? 'sf|' + o.sys + '|' + (o.floor_id || '') + '|' + String(o.room || '') : '');
     return (o.floor_id || o.room) ? 'ac|' + (o.floor_id || '') + '|' + String(o.room || '') : '';
   }
   function windowDays_() { return Number(Db.setting('repeat_window_days')) || 30; }
@@ -50,11 +51,13 @@ var Kpi = (function () {
   function compute_(conId, hotelId, month, hotelOrders, canon) {
     var ms = Orders.ms, win = windowDays_() * 864e5, R = Orders.refs();
     var mine = hotelOrders.filter(function (o) { return o.con_id === conId && month_(o.created_at) === month && o.decision !== 'stop'; });
+    // السلامة: الجاهزية موزونة بمستوى أهمية النظام أو الوحدة (أوزان العقد)
+    var sfU = mine.some(function (o) { return o.type === 'sf'; }) ? Safety.units(hotelId) : null;
     var d = {
       orders: mine.length, closed: 0,
       respSum: 0, respN: 0, readyOk: 0, readyN: 0, infoOk: 0, infoN: 0, satSum: 0, satN: 0,
       trapped: 0, rescueSum: 0, rescueN: 0, rescueOk: 0, downMin: 0, downN: 0, pm: 0, respOk: 0, repairN: 0, repairOk: 0,
-      repN: 0, okN: 0, qSum: 0, qN: 0, spend: 0, spendN: 0, okBy: {}, clSum: 0, clN: 0,
+      readyW: 0, readyWOk: 0, repN: 0, okN: 0, qSum: 0, qN: 0, spend: 0, spendN: 0, okBy: {}, clSum: 0, clN: 0,
       acts: {}, parts: {}, causes: {}, syms: {}, locs: {}
     };
     mine.forEach(function (o) {
@@ -62,7 +65,7 @@ var Kpi = (function () {
       var C = Orders.contractOf(R, o) || {};
       if (o.source !== 'contractor' && o.arrived_at && o.assigned_at) {
         var rm = Math.max(0, (ms(o.arrived_at) - ms(o.assigned_at)) / 60000), urg = o.priority === 'urgent' || Orders.truthy(o.trapped);
-        var tg = Number(urg ? C.resp_urgent : C.resp_normal) || 0;
+        var tg = o.type === 'sf' ? Safety.respTarget(C, o.sev) : (Number(urg ? C.resp_urgent : C.resp_normal) || 0);
         d.respSum += rm; d.respN++; if (!tg || rm <= tg) d.respOk++;
       }
       var reviewed = o.submitted_at && o.status !== 'matching' && o.status !== 'decision' && o.status !== 'quote';
@@ -70,7 +73,12 @@ var Kpi = (function () {
         d.infoN++;
         if (!(Number(o.reopens) > 0) && o.decision !== 'recheck' && o.status !== 'rejected') d.infoOk++;
       }
-      if (o.kind === 'periodic') d.pm++;
+      if (o.kind === 'periodic') {
+        // السلامة: الزيارة الدورية تُعدّ بعدد الأنظمة المفحوصة فيها
+        if (o.type === 'sf') { var pr = o.report; if (typeof pr === 'string') { try { pr = JSON.parse(pr); } catch (e) { pr = null; } } if (pr && !Array.isArray(pr)) pr = [pr];
+          var pu = {}; (pr || []).forEach(function (r) { if (r && r.outcome === 'pm') (r.units || []).forEach(function (u) { pu[u] = 1; }); }); d.pm += Object.keys(pu).length || 1; }
+        else d.pm++;
+      }
       if (o.status === 'closed') {
         d.closed++;
         if (o.kind !== 'report' && o.kind !== 'periodic') {
@@ -84,6 +92,7 @@ var Kpi = (function () {
             });
           }
           if (!(Number(o.reopens) > 0) && !repeat) d.readyOk++;
+          if (o.type === 'sf') { var tw = Safety.tierWeights(C)[Safety.tierOf(o, sfU)] || 0; d.readyW += tw; if (!(Number(o.reopens) > 0) && !repeat) d.readyWOk += tw; }
           var sr = Number(C.sla_repair) || 0;
           if (sr && Number(o.work_minutes) > 0) { d.repairN++; if (Number(o.work_minutes) <= sr) d.repairOk++; }
         }
@@ -106,7 +115,7 @@ var Kpi = (function () {
       if (o.claimed_at) { d.clSum += Math.max(0, (ms(o.claimed_at) - ms(o.created_at)) / 60000); d.clN++; }
       if (o.rfq_at && o.quote_at) { d.qSum += Math.max(0, (ms(o.quote_at) - ms(o.rfq_at)) / 36e5); d.qN++; }
       if (o.decision === 'con' && Number(o.quote) > 0 && o.status !== 'rejected') { d.spend += Number(o.quote); d.spendN++; }
-      if (o.type === 'el' && o.down_from && o.down_to) { d.downMin += Math.max(0, (ms(o.down_to) - ms(o.down_from)) / 60000); d.downN++; }
+      if ((o.type === 'el' || o.type === 'sf') && o.down_from && o.down_to) { d.downMin += Math.max(0, (ms(o.down_to) - ms(o.down_from)) / 60000); d.downN++; }
       // أنماط الأعطال من آخر تقرير
       var reps = o.report;
       if (typeof reps === 'string') { try { reps = JSON.parse(reps); } catch (e) { reps = null; } }
@@ -129,7 +138,7 @@ var Kpi = (function () {
       if (part) bump_(d.parts, canon(o.type, 'part', part));
       cause.forEach(function (c) { bump_(d.causes, canon(o.type, 'cause', c)); });
       if (sym || o.symptom) bump_(d.syms, canon(o.type, 'sym', sym || o.symptom));
-      bump_(d.locs, o.type === 'el' ? o.equip : (o.room ? String(o.room) : ''));
+      bump_(d.locs, o.type === 'el' ? o.equip : o.type === 'sf' ? (o.equip || Safety.sysName(o.sys)) : (o.room ? String(o.room) : ''));
     });
     d.qSum = Math.round(d.qSum); d.clSum = Math.round(d.clSum); d.okBy = top_(d.okBy, 5);
     d.respSum = Math.round(d.respSum); d.rescueSum = Math.round(d.rescueSum); d.downMin = Math.round(d.downMin);
@@ -237,7 +246,7 @@ var Kpi = (function () {
   var PILLARS = ['resp', 'ready', 'sat', 'info'];
   var SUBS = {
     ac: { resp: ['resp', 'repair'], ready: ['ready'], sat: ['sat'], info: ['info'] },
-    sf: { resp: ['resp', 'repair'], ready: ['ready'], sat: ['sat'], info: ['info'] },
+    sf: { resp: ['resp', 'pm'], ready: ['ready'], sat: ['sat'], info: ['info'] },
     el: { resp: ['resp', 'rescue'], ready: ['ready', 'pm'], sat: ['sat'], info: ['info'] },
     wa: { resp: ['pickup'], ready: ['clean', 'wash'], sat: ['rating'], info: ['visitsOk'] },
     pc: { resp: ['flagresp', 'quota'], ready: ['ontime', 'traps', 'caok'], sat: ['rating'], info: ['logsOk', 'reports'] }
@@ -249,7 +258,7 @@ var Kpi = (function () {
   function pct(a, b) { return b ? Math.round(1000 * a / b) / 10 : null; }
   /** قيم المقاييس الفرعية وعيّناتها من مجاميع الملخص (التكييف والمصاعد والسلامة). pmExp = الزيارات الدورية المطلوبة */
   function values(z, pmExp) {
-    var V = { resp: pct(z.respOk, z.respN), ready: pct(z.readyOk, z.readyN), info: pct(z.infoOk, z.infoN), sat: z.satN ? Math.round(10 * z.satSum / z.satN) / 10 : null,
+    var V = { resp: pct(z.respOk, z.respN), ready: Number(z.readyW) > 0 ? pct(z.readyWOk, z.readyW) : pct(z.readyOk, z.readyN), info: pct(z.infoOk, z.infoN), sat: z.satN ? Math.round(10 * z.satSum / z.satN) / 10 : null,
       repair: pct(z.repairOk, z.repairN), rescue: pct(z.rescueOk, z.rescueN), pm: pmExp ? Math.min(100, pct(z.pm, pmExp)) : null };
     var N = { resp: z.respN, ready: z.readyN, info: z.infoN, sat: z.satN, repair: z.repairN, rescue: z.rescueN, pm: pmExp || 0 };
     return { V: V, N: N };

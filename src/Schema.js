@@ -4,7 +4,7 @@
  * كل عمود: [الاسم، الوصف].
  */
 
-var SCHEMA_VERSION = 47;
+var SCHEMA_VERSION = 48;
 
 /** رابط تطبيق الويب الثابت (يُملأ بعد أول نشر) */
 var WEB_URL = 'https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec';
@@ -19,7 +19,7 @@ var SCHEMA = [
     ['lat', 'خط العرض (لتحقق الموقع)'], ['lng', 'خط الطول'], ['geo_radius', 'نطاق الموقع بالمتر'],
     ['geo_con', 'تحقق الموقع عند وصول المتعهد'], ['wa_carts', 'سعة منطقة النفايات (عربات)'],
     ['brand', 'هوية صفحات الفندق: nawazi = كحلي وبيج · warf = زيتي وبيج'],
-    ['tg_chat', 'مجموعة تيليجرام لطلبات التكييف'], ['tg_code', 'رمز ربط المجموعة (مؤقت)'],
+    ['tg_chat', 'مجموعة تيليجرام لطلبات التكييف'], ['tg_code', 'رمز ربط المجموعة (مؤقت)'], ['tg_sf', 'مجموعة تيليجرام لبلاغات السلامة الحرجة'], ['tg_sf_code', 'رمز ربط مجموعة السلامة (مؤقت)'],
     ['kind', 'نوع الموقع: فارغ = فندق · laundry = مغسلة (شاحنات المياه فقط، بلا أدوار ولا غرف)']] },
 
   { name: 'Floors', cols: [
@@ -36,6 +36,12 @@ var SCHEMA = [
     ['kind', 'نزلاء · خدمة · طوارئ · بضائع'], ['brand', 'الشركة المصنّعة'], ['capacity_kg', 'الحمولة (كجم)'],
     ['persons', 'عدد الأشخاص'], ['stops', 'عدد الوقفات'], ['floors_served', 'الأدوار المخدومة'],
     ['install_year', 'سنة التركيب'], ['serial', 'الرقم التسلسلي'], ['notes', 'ملاحظات'], ['tower', 'البرج']] },
+
+  // السلامة (قرار صاحب المشروع 1 ديسمبر): الفندق ← النظام ← الوحدة، والموقع صفة للوحدة (أدوار متعددة)
+  { name: 'SafetyUnits', cols: [
+    ['unit_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['sys', 'النظام: al الإنذار · pu المضخات · ge المولدات · eg سبل الهروب · ff الإطفاء'],
+    ['name', 'اسم الوحدة'], ['floors', 'الأدوار التي تخدمها (معرّفات مفصولة بفاصلة؛ فارغ = كل المبنى)'],
+    ['tier', 'مستوى الأهمية 1–3 (فارغ = مستوى النظام)'], ['active', 'نشط'], ['notes', 'ملاحظات'], ['sort', 'الترتيب']] },
 
   { name: 'Users', cols: [
     ['user_id', 'المعرّف'], ['name', 'الاسم'], ['role', 'admin · engineer · management · gm (مدير الفندق) · om (مدير التشغيل) · duty (المدير المناوب) · fo (مشرف المكاتب الأمامية) · supmgr (مدير الإشراف) · sup (مشرف ميداني)'],
@@ -60,6 +66,7 @@ var SCHEMA = [
     ['prices', 'أسعار الخدمات في هذا العقد (JSON: الخدمة ← الريال)'], ['prices_from', 'الأسعار الحالية تسري من'], ['price_hist', 'الأسعار السابقة (JSON: [{until, prices}])'], ['services', 'خدمات التكييف في هذا العقد (JSON: [{ar,en}])'], ['wa_per_week', 'النفايات: مرات الرفع في الأسبوع'],
     ['lead_name', 'قائد الفريق (المصاعد): يستكمل التقرير'], ['lead_pin_hash', 'رقمه السري (مشفّر)'], ['lead_salt', 'الملح'],
     ['team', 'فنيو المتعهد (JSON: أسماء) يعرّفهم قائد الفريق'], ['season', 'المياه: تسعيرة المواسم (JSON: [{name, from, to, add: {الحجم: زيادة الريال}}])'],
+    ['resp_cr', 'السلامة: الاستجابة للحرج (دقيقة)'], ['resp_md', 'السلامة: الاستجابة للمتوسط (دقيقة)'], ['resp_mn', 'السلامة: الاستجابة للبسيط (دقيقة)'], ['sf_pm', 'السلامة: زيارات الفحص الدوري في الشهر لكل نظام (JSON)'], ['sf_tiers', 'السلامة: أوزان مستويات الأهمية داخل الجاهزية (JSON {1,2,3})'],
     ['sla_repair', 'زمن الإصلاح المستهدف (دقيقة عمل فعلي)'], ['sla_rescue', 'المصاعد: زمن الإنقاذ (دقيقة)'], ['sla_pest', 'المكافحة: من بلاغ الإصابة إلى المعالجة (ساعة)'],
     ['cls_ex', 'تصنيف: ممتاز من'], ['cls_good', 'تصنيف: جيد من'], ['cls_ok', 'تصنيف: مقبول من'],
     ['value', 'قيمة العقد (ريال)'], ['pay_mode', 'طريقة السداد: sched · monthly · stmt'], ['pay_days', 'مهلة السداد (يوم)'], ['pay_plan', 'جدول الدفعات (JSON)'], ['measure_from', 'بداية القياس (فارغ = بداية العقد أو التشغيل الفعلي أيهما أحدث)']] },
@@ -75,7 +82,7 @@ var SCHEMA = [
     ['full', 'حد كامل النقاط'], ['half', 'حد نصف النقاط'], ['weight', 'الوزن ٪']] },
 
   { name: 'WorkOrders', cols: [
-    ['wo_id', 'رقم العملية'], ['hotel_id', 'الفندق'], ['type', 'ac · el'],
+    ['wo_id', 'رقم العملية'], ['hotel_id', 'الفندق'], ['type', 'ac · el · sf · pj'], ['sys', 'السلامة: النظام'], ['sev', 'السلامة: التصنيف cr حرج · md متوسط · mn بسيط'], ['witness_by', 'حضر اختبار التشغيل'], ['witness_at', 'وقت حضور الاختبار'],
     ['kind', 'corrective · periodic · diag · report'], ['source', 'requester · engineer · contractor'],
     ['con_id', 'المتعهد'], ['status', 'الحالة'], ['priority', 'normal · high · urgent'],
     ['floor_id', 'الدور'], ['room', 'الغرفة أو المكان'], ['equip', 'المعدة أو المصعد'],
@@ -216,7 +223,7 @@ var STATUS = {
 };
 
 var ID_PREFIX = {
-  Hotels: 'HTL', Floors: 'FLR', Rooms: 'RM', Elevators: 'ELV', Users: 'USR', Contractors: 'CON',
+  Hotels: 'HTL', Floors: 'FLR', Rooms: 'RM', Elevators: 'ELV', SafetyUnits: 'SFU', Users: 'USR', Contractors: 'CON',
   Contracts: 'CTR', Lists: 'LST', WorkOrders: 'AWN', WOLog: 'LOG', Arrivals: 'ARV', CorrectiveActions: 'CA', Notes: 'NT',
   WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', MonthCloses: 'MC'
 };
@@ -282,6 +289,19 @@ var SEED_LISTS = [
   ['pc', 'ftype', 'المخازن', 'Stores'], ['pc', 'ftype', 'مرمى النفايات', 'Waste area'], ['pc', 'ftype', 'الساحات الخارجية', 'Outdoor yards'],
   ['pc', 'ftype', 'دورات المياه العامة', 'Public restrooms'], ['pc', 'ftype', 'مرافق الموظفين', 'Staff areas'], ['pc', 'ftype', 'المكاتب', 'Offices'], ['pc', 'ftype', 'المصليات', 'Prayer rooms'],
 
+  // السلامة: الأعطال والقطع والإجراءات (قرار صاحب المشروع 1 ديسمبر)
+  ['sf', 'sym', 'إنذار كاذب مستمر', 'Persistent false alarm'], ['sf', 'sym', 'عطل في لوحة الإنذار', 'Fire alarm panel fault'], ['sf', 'sym', 'كاشف لا يعمل', 'Detector not working'],
+  ['sf', 'sym', 'المضخة لا تعمل', 'Pump not working'], ['sf', 'sym', 'انخفاض ضغط الشبكة', 'Low network pressure'], ['sf', 'sym', 'تسرب مياه من الشبكة', 'Water leak'],
+  ['sf', 'sym', 'المولد لا يعمل', 'Generator not working'], ['sf', 'sym', 'كشاف طوارئ لا يعمل', 'Emergency light not working'], ['sf', 'sym', 'لافتة خروج لا تعمل', 'Exit sign not working'],
+  ['sf', 'sym', 'باب طوارئ لا يُغلق', 'Fire door not closing'], ['sf', 'sym', 'طفاية ناقصة أو منتهية', 'Extinguisher missing or expired'],
+  ['sf', 'part', 'كاشف دخان', 'Smoke detector'], ['sf', 'part', 'كاشف حرارة', 'Heat detector'], ['sf', 'part', 'بطارية لوحة الإنذار', 'Panel battery'], ['sf', 'part', 'لوحة الإنذار', 'Alarm panel'],
+  ['sf', 'part', 'مفتاح ضغط', 'Pressure switch'], ['sf', 'part', 'صمام', 'Valve'], ['sf', 'part', 'بطارية المولد', 'Generator battery'], ['sf', 'part', 'مفتاح التحويل التلقائي', 'ATS'],
+  ['sf', 'part', 'كشاف طوارئ', 'Emergency light'], ['sf', 'part', 'لافتة خروج', 'Exit sign'], ['sf', 'part', 'ذراع غلق الباب', 'Door closer'], ['sf', 'part', 'رأس رشاش', 'Sprinkler head'],
+  ['sf', 'cause', 'تآكل طبيعي', 'Normal wear'], ['sf', 'cause', 'مشكلة كهرباء', 'Electrical issue'], ['sf', 'cause', 'غبار أو أتربة', 'Dust'], ['sf', 'cause', 'سوء استخدام', 'Misuse'], ['sf', 'cause', 'عوامل خارجية', 'External factors'],
+  ['sf', 'parts', 'زيت', 'Oil'], ['sf', 'parts', 'فلتر', 'Filter'], ['sf', 'parts', 'سائل تبريد', 'Coolant'], ['sf', 'parts', 'لمبة', 'Lamp'], ['sf', 'parts', 'فيوز', 'Fuse'],
+  ['sf', 'action', 'تنظيف', 'Cleaning'], ['sf', 'action', 'ضبط', 'Adjusted'], ['sf', 'action', 'استبدال قطعة', 'Part replaced'], ['sf', 'action', 'إصلاح توصيلات كهربائية', 'Wiring repaired'],
+  ['sf', 'action', 'إعادة ضبط اللوحة', 'Panel reset'], ['sf', 'action', 'اختبار تشغيل', 'Operational test'], ['sf', 'action', 'إعادة تعبئة', 'Refilled'],
+  ['sf', 'leave', 'بانتظار قطعة', 'Waiting for a part'], ['sf', 'leave', 'يحتاج فريقاً إضافياً', 'Needs extra crew'], ['sf', 'leave', 'انتهى وقت العمل', 'End of shift'],
   ['all', 'reject', 'صور غير واضحة', 'Unclear photos'], ['all', 'reject', 'تقرير ناقص', 'Incomplete report'],
   ['all', 'reject', 'رقم معدة خاطئ', 'Wrong equipment number'], ['all', 'reject', 'العمل غير مطابق', 'Work does not match'],
   ['all', 'reject', 'سبب غير مقنع', 'Unconvincing cause']

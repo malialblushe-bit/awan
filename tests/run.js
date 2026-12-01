@@ -1755,6 +1755,61 @@ t('إظهار الموديولات: مفعّل · تجريبي لأشخاص · �
   run(`apiAdmSaveModules('${adminTok}', {})`); eq(run(`apiEngBoot('${engTok}')`).mods.pay, true);
 });
 
+t('السلامة: الأنظمة والوحدات بأدوار متعددة، بلاغ بالتصنيف ومنع التكرار ورفعه حرجاً، دورة المتعهد بصورة الاستقرار، وحضور الاختبار للإغلاق، والفحص الدوري لكل نظام، والجاهزية الموزونة', () => {
+  const sfPin = run(`apiAdmSaveContract('${adminTok}', { name: 'شركة الحماية', type: 'sf', hotel_ids: ['${HID}'], start: '${yesterday}', end: '${nextYear}' })`).pin;
+  const ctr = run(`Db.find('Contracts', function (c) { return c.type === 'sf'; })`);
+  run(`apiAdmSaveSla('${adminTok}', '${ctr.contract_id}', { resp_cr: 30, resp_md: 120, resp_mn: 1440, sf_pm: { al: 1, pu: 1, ge: 1, eg: 1, ff: 1 }, sf_tiers: { 1: 60, 2: 25, 3: 15 } })`);
+  const fl = run(`Db.all('Floors', function (f) { return f.hotel_id === '${HID}'; })`);
+  throws(`apiAdmSafetyUnit('${adminTok}', '${HID}', { sys: 'xx', name: 'س' })`, 'النظام');
+  run(`apiAdmSafetyUnit('${adminTok}', '${HID}', { sys: 'al', name: 'لوحة الإنذار الرئيسية' })`);
+  run(`apiAdmSafetyUnit('${adminTok}', '${HID}', { sys: 'al', name: 'زون 1', floors: ['${fl[0].floor_id}'] })`);
+  throws(`apiAdmSafetyUnit('${adminTok}', '${HID}', { sys: 'al', name: 'زون 1' })`, 'بهذا الاسم');
+  eq(run(`apiAdmSafetyUnit('${adminTok}', '${HID}', { copy: 1, sys: 'eg', name: 'كشافات الطوارئ', floors: ['${fl[0].floor_id}', '${fl[1].floor_id}'] })`).n, 2);
+  const U = run(`Safety.units('${HID}')`); eq(U.length, 4); eq(U[0].tier, 1);
+  const rb = run(`apiReqBoot('WARIF2')`); eq(rb.has.sf, true); eq(rb.sfu.length, 4); eq(rb.sf.order.length, 5);
+  throws(`apiReqSubmit('WARIF2', { type: 'sf', name: 'سالم', floor_id: '${fl[0].floor_id}', description: 'دخان', sev: 'cr' })`, 'النظام');
+  const r1 = run(`apiReqSubmit('WARIF2', { type: 'sf', sys: 'al', sev: 'md', equip: 'زون 1', name: 'سالم', floor_id: '${fl[0].floor_id}', description: 'الكاشف يصفّر' })`);
+  eq(r1.resp, 120);
+  // بلاغ حرج على الوحدة نفسها: لا طلب جديد، ويرتفع السابق حرجاً
+  const r2 = run(`apiReqSubmit('WARIF2', { type: 'sf', sys: 'al', sev: 'cr', equip: 'زون 1', name: 'خالد', floor_id: '${fl[0].floor_id}', description: 'إنذار مستمر' })`);
+  eq(r2.dup.id, r1.id); eq(r2.dup.sev, 'cr');
+  let o = run(`Db.get('WorkOrders', '${r1.id}')`); eq(o.sev, 'cr'); eq(o.priority, 'urgent'); eq(!!o.down_from, true);
+  eq(run(`Orders.view(Orders.refs(), Db.get('WorkOrders', '${r1.id}'), false)`).resp, 30);
+  // المهندس يعدّل التصنيف بسبب
+  throws(`apiEngAct('${engTok}', '${r1.id}', 'sev', { sev: 'md' })`, 'سبب');
+  run(`apiEngAct('${engTok}', '${r1.id}', 'sev', { sev: 'md', note: 'إنذار من زون واحد' })`); eq(run(`Db.get('WorkOrders', '${r1.id}').sev`), 'md');
+  // المتعهد
+  const sfTok = run(`apiConLogin('WARIF2', '${sfPin}')`).token;
+  const cb = run(`apiConBoot('${sfTok}')`); eq(cb.sf.items.ge.length > 10, true); eq(cb.hotels[0].sfu.length, 4); eq(cb.hotels[0].sfpm.al, 1);
+  throws(`apiConAct('${sfTok}', 'submit', '${r1.id}', { outcome: 'fix', working: 'نعم' })`, 'التقرير الفني');
+  throws(`apiConAct('${sfTok}', 'submit', '${r1.id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix' })`, 'النظام يعمل');
+  throws(`apiConAct('${sfTok}', 'submit', '${r1.id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', working: 'نعم' })`, 'الاستقرار');
+  run(`apiConAct('${sfTok}', 'submit', '${r1.id}', { att: ['data:image/jpeg;base64,AAAA'], photos: ['data:image/jpeg;base64,AA'], outcome: 'fix', working: 'نعم', action: ['تنظيف'] })`);
+  o = run(`Db.get('WorkOrders', '${r1.id}')`); eq(o.status, 'matching'); eq(!!o.down_to, true);
+  throws(`apiEngAct('${engTok}', '${r1.id}', 'close', { sat: 'good' })`, 'حضرتُ');
+  throws(`apiEngBulkClose('${engTok}', ['${r1.id}'], 'good')`, 'حضرتُ');
+  run(`apiEngAct('${engTok}', '${r1.id}', 'close', { sat: 'good', witness: true })`);
+  o = run(`Db.get('WorkOrders', '${r1.id}')`); eq(o.status, 'closed'); eq(!!o.witness_by, true);
+  // البسيط يُغلق بلا حضور
+  const r3 = run(`apiEngCreate('${engTok}', { hotel_id: '${HID}', type: 'sf', sys: 'eg', sev: 'mn', floor_id: '${fl[1].floor_id}', symptom: 'لافتة خروج مائلة' })`);
+  run(`apiConAct('${sfTok}', 'submit', '${r3.id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', working: 'نعم' })`);
+  run(`apiEngAct('${engTok}', '${r3.id}', 'close', { sat: 'ok' })`); eq(run(`Db.get('WorkOrders', '${r3.id}').status`), 'closed');
+  // الفحص الدوري: نظامان، والبند O أو المتوقف يفتح متابعة بالنظام
+  const n8 = 'x'.repeat(8), n11 = 'xxxo' + 'x'.repeat(7);
+  throws(`apiConAct('${sfTok}', 'new', null, { outcome: 'pm', units: ['al'], 'g|al': 'xxx', 'w|al': 'نعم', att: ['data:image/jpeg;base64,AAAA'] })`, 'ناقصة');
+  const pm = run(`apiConAct('${sfTok}', 'new', null, { outcome: 'pm', units: ['al', 'pu'], 'g|al': '${n8}', 'w|al': 'نعم', 'g|pu': '${n11}', 'w|pu': 'نعم', att: ['data:image/jpeg;base64,AAAA'] })`);
+  const fu = run(`Db.all('WorkOrders', function (x) { return x.type === 'sf' && x.follow_of && x.sys === 'pu'; })`); eq(fu.length, 1); eq(fu[0].sev, 'md');
+  // الأداء: الزيارة الدورية تُعدّ بعدد الأنظمة، والجاهزية موزونة
+  run(`Kpi.rebuild()`);
+  const conId = run(`Db.find('Contractors', function (c) { return c.type === 'sf'; }).con_id`);
+  const ks = run(`Db.all('KpiSummary', function (r) { return String(r.key).indexOf('` + conId + `') === 0; })`);
+  const dd = ks.map(r => typeof r.data === 'string' ? JSON.parse(r.data) : r.data);
+  eq(dd.reduce((a, x) => a + (x.pm || 0), 0), 2); eq(dd.reduce((a, x) => a + (x.readyW || 0), 0), 75);
+  // التقرير الفني من الويب بنظام
+  const web = run(`apiConWebLogin('${sfPin}')`);
+  if (web && web.token) { const tr = run(`apiConAct('${web.token}', 'tech', null, { hotel_id: '${HID}', sys: 'ge', title: 'تقرير المولد', att: ['data:application/pdf;base64,AAAA'] })`); if (!tr) throw new Error('tech'); }
+});
+
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {
   const cap = run(`apiAdmLaunchInventory('${adminTok}')`).cap; eq(cap.drive.pct, 21.3); eq(cap.cells.limit, 10000000); if (!(cap.cells.used > 0)) throw new Error('cells');
   throws(`apiAdmLaunchInventory('${engTok}')`, '');

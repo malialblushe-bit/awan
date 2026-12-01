@@ -6,6 +6,8 @@
  *  - التقييم الدوري: لقطة محفوظة لمؤشرات المتعهد في فترة يختارها المُصدِر، بدرجة وقرار وملاحظة.
  */
 var Ops = (function () {
+  /** السلامة: مجموع زيارات الفحص الدوري في الشهر لكل الأنظمة */
+  function sfPmTotal_(c) { var p = Safety.pmPlan(c); return Object.keys(p).reduce(function (a, k) { return a + (Number(p[k]) || 0); }, 0); }
   var TZ = 'Asia/Riyadh';
   var GUEST = 'غرف النزلاء';
   var FIND = { none: 'لا إصابة', light: 'إصابة خفيفة', medium: 'إصابة متوسطة', heavy: 'إصابة شديدة' };
@@ -602,7 +604,7 @@ var Ops = (function () {
       Db.all('Contracts', function (c) { return c.con_id === con.con_id && csv(c.hotel_ids).indexOf(h) !== -1; }).forEach(function (c) {
         var s0 = Math.max(a, c.start ? ms(c.start) : a), e0 = Math.min(b, c.end ? ms(c.end) + 864e5 - 1 : b);
         var d = Math.max(0, Math.round((e0 - s0) / 864e5));
-        if (d > 0) { n += d; if (field) best += (Number(c[field]) || 0) * d / 7; }
+        if (d > 0) { n += d; if (field) best += (field === 'pm_per_month' && c.type === 'sf' ? sfPmTotal_(c) : (Number(c[field]) || 0)) * d / 7; }
       });
       return field ? best : n;
     };
@@ -695,17 +697,17 @@ var Ops = (function () {
       X = { flagAvgH: X.flagAvgH, slaH: X.slaH, sprays: gotS, expected: expS, flags: fl.length, infest: fl.filter(function (f) { return f.kind === 'infest'; }).length, open: fl.filter(function (f) { return f.kind === 'infest' && f.status === 'open'; }).length, trapChecks: tl, trapExpected: tExp, quotaGot: Math.round(qGot), quotaExp: Math.round(qExp), caLogs: trt.length - (V.caok == null ? 0 : Math.round(V.caok * trt.length / 100)) };
     } else {
       var m1 = from.slice(0, 7), m2 = to.slice(0, 7);
-      var z = { respSum: 0, respN: 0, respOk: 0, readyOk: 0, readyN: 0, infoOk: 0, infoN: 0, satSum: 0, satN: 0, orders: 0, closed: 0, pm: 0, trapped: 0, clSum: 0, clN: 0, repairN: 0, repairOk: 0, rescueN: 0, rescueOk: 0, rescueSum: 0 };
+      var z = { respSum: 0, respN: 0, respOk: 0, readyOk: 0, readyN: 0, readyW: 0, readyWOk: 0, infoOk: 0, infoN: 0, satSum: 0, satN: 0, orders: 0, closed: 0, pm: 0, trapped: 0, clSum: 0, clN: 0, repairN: 0, repairOk: 0, rescueN: 0, rescueOk: 0, rescueSum: 0 };
       Db.all('KpiSummary', function (r) { var k = String(r.key).split('|'); return k[0] === con.con_id && hotelIds.indexOf(k[1]) !== -1 && k[2] >= m1 && k[2] <= m2; }).forEach(function (r) {
         var d = r.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = {}; } }
         Object.keys(z).forEach(function (k) { z[k] += Number(d[k]) || 0; });
       });
       var pmExp = 0;
-      if (con.type === 'el') hotelIds.forEach(function (h) { pmExp += cdays(h, 'pm_per_month') * 7 / 30; });
+      if (con.type === 'el' || con.type === 'sf') hotelIds.forEach(function (h) { pmExp += cdays(h, 'pm_per_month') * 7 / 30; });
       pmExp = Math.round(pmExp);
       var vv = Kpi.values(z, pmExp), KS = Kpi.subsOf(con.type);
       KS.forEach(function (k) { V[k] = vv.V[k]; N[k] = vv.N[k]; });
-      X = { respAvg: z.respN ? Math.round(z.respSum / z.respN) + ' د' : '', rescueAvg: z.rescueN ? Math.round(z.rescueSum / z.rescueN) + ' د' : '', pmExp: con.type === 'el' ? pmExp : '', orders: z.orders, closed: z.closed, pm: z.pm, trapped: z.trapped, claim: z.clN ? Math.round(z.clSum / z.clN) + ' د' : '', respN: z.respN, readyN: z.readyN, infoN: z.infoN, satN: z.satN, months: m1 === m2 ? m1 : m1 + ' — ' + m2 };
+      X = { respAvg: z.respN ? Math.round(z.respSum / z.respN) + ' د' : '', rescueAvg: z.rescueN ? Math.round(z.rescueSum / z.rescueN) + ' د' : '', pmExp: con.type === 'el' || con.type === 'sf' ? pmExp : '', orders: z.orders, closed: z.closed, pm: z.pm, trapped: z.trapped, claim: z.clN ? Math.round(z.clSum / z.clN) + ' د' : '', respN: z.respN, readyN: z.readyN, infoN: z.infoN, satN: z.satN, months: m1 === m2 ? m1 : m1 + ' — ' + m2 };
     }
     var cas = Db.all('CorrectiveActions', function (c) { return c.con_id === con.con_id && hotelIds.indexOf(c.hotel_id) !== -1 && inR(c.created_at); });
     X.ca = cas.length; X.caOpen = cas.filter(function (c) { return c.status !== 'closed'; }).length;
