@@ -853,7 +853,7 @@ function admBoot_(part) {
             id: x.contract_id, hids: Orders.csv(x.hotel_ids), hotels: Orders.csv(x.hotel_ids).map(function (id) { return (R.hotels[id] || {}).name || id; }),
             elevators: Orders.csv(x.elevator_ids), start: s, end: e, left: left, alert: Number(x.alert_days) || 60,
             resp_normal: x.resp_normal, resp_urgent: x.resp_urgent, pm: x.pm_per_month, type: x.type, prices: pricesOf_(x), services: svcOf_(x), wa_per_week: Number(x.wa_per_week) || 0,
-            lead: x.lead_name || '', leadPin: !!x.lead_pin_hash, season: Water.seasonOf(x),
+            lead: x.lead_name || '', leadPin: !!x.lead_pin_hash, season: Water.seasonOf(x), pfrom: x.prices_from ? (x.prices_from instanceof Date ? Utilities.formatDate(x.prices_from, 'Asia/Riyadh', 'yyyy-MM-dd') : String(x.prices_from).slice(0, 10)) : '',
             mf: x.measure_from ? (x.measure_from instanceof Date ? Utilities.formatDate(x.measure_from, 'Asia/Riyadh', 'yyyy-MM-dd') : String(x.measure_from).slice(0, 10)) : '',
             sla: { resp_normal: x.resp_normal, resp_urgent: x.resp_urgent, sla_repair: x.sla_repair, sla_rescue: x.sla_rescue, sla_pest: x.sla_pest, cls_ex: x.cls_ex, cls_good: x.cls_good, cls_ok: x.cls_ok,
               resp_cr: x.resp_cr, resp_md: x.resp_md, resp_mn: x.resp_mn, sf_pm: x.type === 'sf' ? Safety.pmPlan(x) : undefined, sf_tiers: x.type === 'sf' ? Safety.tierWeights(x) : undefined },

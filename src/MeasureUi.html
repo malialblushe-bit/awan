@@ -405,6 +405,27 @@ A.cpAll=function(){var c=A.dr.cp,src=c.fl[c.sel]||[];c.fl=c.fl.map(function(l,i)
 A.cpChk=function(){var I=A.cpIssues();[].forEach.call(document.querySelectorAll('.cperr'),function(x){var e=I.names[x.dataset.i]||(I.fcount[x.dataset.i]?T('مرفق مكرر'):'');x.textContent=e||'';var inp=x.parentNode.querySelector('input');if(inp)inp.classList.toggle('bad',!!I.names[x.dataset.i])});[].forEach.call(document.querySelectorAll('.cpf input.inp:first-child'),function(x,k){x.classList.toggle('bad',!!I.facs[k])});var c=A.dr.cp;[].forEach.call(document.querySelectorAll('.cpp'),function(x,i){x.textContent=F('{0} مرفق',(c.fl[i]||[]).filter(function(f){return String(f.name||'').trim()}).length)});var b=$('#cpgo');if(b){b.disabled=I.n>0;b.textContent=I.n?T('صحّح التسميات أولاً'):F('اعتماد وإنشاء {0} دور',A.dr.cp.n)}};
 A.cpGo=function(){var c=A.dr.cp;A.drun('apiAdmCopyFloor',c.id,{names:c.names,facs:c.fl}).then(function(r){A.dr.cp=null;toast(F('أُنشئ {0} دور بمرافقها.',r.floors));render()})};
 (function(){var d0=A.drawer;A.drawer=function(){return d0()+(A.dr&&A.dr.cp?A.cpView():'')}})();
+
+// ═════════ بطاقة أسعار خدمات التكييف للطباعة (قرار صاحب المشروع 2 ديسمبر: تُرسل للزملاء) — داخلية، لا تُسلَّم للفنيين ═════════
+(function(){var D={"طباعة بطاقة الأسعار":"Print price card","بطاقة أسعار خدمات التكييف":"AC services price card","الإصلاحات":"Repairs","الغسيل":"Washing","تعبئة الفريون":"Refrigerant charging","الاستبدالات الرئيسية":"Major replacements","بعرض سعر المتعهد وقرار المهندس":"By contractor quote and engineer decision","الأسعار سارية من":"Prices effective from","مدة العقد":"Contract term","المواقع":"Sites","الخدمة":"Service","السعر (ريال)":"Price (SAR)","وثيقة داخلية: أسعار العقد المعتمدة لخدمات التكييف، ولا تُسلَّم لفنيي المتعهد.":"Internal document: the approved contract prices for AC services; not to be handed to the contractor's technicians.","لا أسعار في هذا العقد بعد.":"No prices in this contract yet.","المتعهد":"Contractor","تاريخ الإصدار":"Issued on"};if(typeof DICT!=='undefined')Object.keys(D).forEach(function(k){if(!DICT[k])DICT[k]=D[k]})})();
+var PRC={
+ REP:['استبدال كمبروسر','تغيير وحدة خارجية'],
+ print:function(cid,xid){var c=(W.a.contractors||[]).filter(function(z){return z.id===cid})[0],x=c&&c.contracts.filter(function(z){return z.id===xid})[0];if(!x)return;
+  var P=x.prices||{},num=function(v){return v!==''&&v!=null&&!isNaN(Number(v))},names=(x.services||[]).map(function(s){return s.ar});
+  Object.keys(P).forEach(function(k){if(names.indexOf(k)<0)names.push(k)});
+  var G={fix:[],wash:[],fr:[],rep:[]};
+  names.forEach(function(n){if(PRC.REP.indexOf(n)!==-1){G.rep.push([n,null]);return}if(!num(P[n]))return;var g=/فريون/.test(n)?'fr':/غسيل/.test(n)?'wash':'fix';G[g].push([n,Number(P[n])])});
+  G.fr.sort(function(a,b){return (parseFloat(String(a[0]).replace(/[^\d.]/g,''))||0)-(parseFloat(String(b[0]).replace(/[^\d.]/g,''))||0)});
+  PRC.REP.forEach(function(n){if(!G.rep.some(function(r){return r[0]===n}))G.rep.push([n,null])});
+  var money=function(v){return Number(v).toLocaleString('en-US',{maximumFractionDigits:2})},
+   sec=function(t,L){if(!L.length)return '';return '<tr class="prc-g"><th colspan="2">'+esc(T(t))+' <span>('+L.length+')</span></th></tr>'+L.map(function(r){return '<tr><td data-nt="1">'+esc(T(r[0]))+'</td><td class="prc-v">'+(r[1]==null?'<span class="prc-q">'+T('بعرض سعر المتعهد وقرار المهندس')+'</span>':money(r[1]))+'</td></tr>'}).join('')};
+  var body=sec('الإصلاحات',G.fix)+sec('الغسيل',G.wash)+sec('تعبئة الفريون',G.fr)+sec('الاستبدالات الرئيسية',G.rep);
+  var info=[['المتعهد',c.name],['المواقع',(x.hotels||[]).join('، ')],['مدة العقد',(x.start?dmyY(x.start):'—')+' – '+(x.end?dmyY(x.end):'—')],['الأسعار سارية من',dmyY(x.pfrom||x.start)||'—'],['تاريخ الإصدار',dmyY(Date.now())]];
+  var h='<div class="prc prt">'+STM.brand(T('بطاقة أسعار خدمات التكييف'))+'<div class="prc-info">'+info.map(function(r){return '<div><span>'+T(r[0])+'</span><b>'+esc(r[1])+'</b></div>'}).join('')+'</div>'+
+   (G.fix.length+G.wash.length+G.fr.length?'<table class="prc-t"><thead><tr><th>'+T('الخدمة')+'</th><th class="prc-v">'+T('السعر (ريال)')+'</th></tr></thead><tbody>'+body+'</tbody></table>':'<p>'+T('لا أسعار في هذا العقد بعد.')+'</p>')+
+   '<p class="prc-n">'+T('وثيقة داخلية: أسعار العقد المعتمدة لخدمات التكييف، ولا تُسلَّم لفنيي المتعهد.')+'</p></div>';
+  printDoc(null,T('بطاقة أسعار خدمات التكييف')+' · '+c.name,'@page{size:A4;margin:14mm} .prc{max-width:none}',h)}
+};
 /** الزحام: أزرار العقد الثانوية في قائمة «إعدادات العقد» (يبقى الظاهر: الحالة و«عقد جديد / تجديد») */
 (function(){var r0=render;render=function(){r0();try{[].forEach.call(document.querySelectorAll('.cacts'),function(c){if(c.dataset.done)return;c.dataset.done=1;var bs=[].slice.call(c.children).filter(function(x){return x.tagName!=='SPAN'&&!x.dataset.keep});if(bs.length<4)return;var d=document.createElement('details');d.className='more';d.innerHTML='<summary class="btn btn-o sm">'+T('إعدادات العقد')+' ▾</summary><div></div>';bs.slice(1).forEach(function(b){d.lastChild.appendChild(b)});c.appendChild(d)})}catch(e){}}})();
 (function(){var d0=W.detail;W.detail=function(o,c){return stampEnd(d0(o,c),o)}})();
@@ -722,4 +743,15 @@ button.elv{cursor:pointer}button.elv:hover{background:var(--mist)}
 .epm{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}.epm.ok{background:var(--st-ok);color:var(--st-okT)}.epm.no{background:var(--st-none);color:var(--st-noneT)}
 .brem{font-size:10.5px;font-weight:800;line-height:1;padding:1px 4px;border-radius:6px;background:var(--card);color:var(--navy);box-shadow:inset 0 0 0 1px var(--bd)}.zc .brem{position:absolute;top:-5px;inset-inline-start:-5px}.zc.bz{position:relative}
 .remp{align-self:flex-start;font-size:12px;font-weight:700;color:var(--goldD)}
+.prc{font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;color:var(--navy);max-width:760px;margin:0 auto}
+.prc-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--sand)}
+.prc-info div{display:flex;flex-direction:column;gap:2px}.prc-info span{font-size:11px;color:var(--muted)}.prc-info b{font-size:13px}
+.prc-t{width:100%;border-collapse:collapse;font-size:13px}
+.prc-t th,.prc-t td{padding:7px 10px;border-bottom:1px solid var(--mist);text-align:start}
+.prc-t thead th{background:var(--brand);color:#fff;font-size:12px}
+.prc-t .prc-v{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;width:34%}
+.prc-g th{background:var(--tan);color:var(--goldDD,var(--navy));font-size:13px;border-inline-start:4px solid var(--gold)}.prc-g th span{font-weight:500;color:var(--muted)}
+.prc-q{font-weight:600;font-size:12px;color:var(--goldD)}
+.prc-n{margin-top:14px;font-size:11px;color:var(--muted);border-top:1px dashed var(--bd);padding-top:8px}
+.prc-t tr{break-inside:avoid}
 </style>
