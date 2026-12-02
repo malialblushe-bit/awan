@@ -130,6 +130,17 @@ var Safety = (function () {
     return L.slice(a, b + 1);
   }
 
+  /** عدد السلالم التي تخدم كل دور: {floor_id: n} */
+  function stairsPer_(F, eg) {
+    var nS = {}, multi = twKeys_(F).length > 1;
+    Object.keys((eg || {}).stairs || {}).forEach(function (tw) { (eg.stairs[tw] || []).forEach(function (st) { stairFloors_(F, multi ? tw : '', st).forEach(function (f) { nS[f.floor_id] = (nS[f.floor_id] || 0) + 1; }); }); });
+    return nS;
+  }
+  var PANEL_ = { co2: 1, fm200: 1, novec: 1 };   // أنظمة موضعية لها لوحة تحكم وإطلاق خاصة افتراضياً
+  function hasPanel_(l) { return l.panel === null || l.panel === undefined || l.panel === '' ? !!PANEL_[l.kind] : !!Number(l.panel); }
+  function panelName_(l) { return 'لوحة التحكم والإطلاق · ' + String(l.place || '').trim(); }
+  var EXT_TYPES_ = ['الغرف الفنية', 'المطبخ'];   // مرافق تتولد لها طفاية تلقائياً
+
   /** الوحدات المولّدة من التهيئة: [{auto, sys, name, floors, tier, grp, alt, crit}] */
   function build(hotelId, c) {
     c = c || cfg(hotelId);
@@ -161,14 +172,23 @@ var Safety = (function () {
       Db.all('Rooms', function (r) { return r.hotel_id === hotelId && FI[r.floor_id] && String(r.ftype || '') === 'نقاط التجمع'; }).forEach(function (r) { add('eg', 'eg:asm:' + r.room_id, 'نقطة التجمع · ' + r.number, [r.floor_id], { crit: 'weak' }); });
     }
     if (ff) {
+      var sPer = stairsPer_(F, eg), noSpr = ff.nospr || [], hsf = ff.hsf || {}, exf = ff.exf || {}, ex0 = has_(ff.ex) ? cnt_(ff.ex) : 2;
       F.forEach(function (f) {
-        if (has_(ff.spr)) add('ff', 'ff:cv:' + f.floor_id, 'صمام التحكم والرشاشات · ' + floorLabel_(f), [f.floor_id]);
-        if (has_(ff.hose)) add('ff', 'ff:hs:' + f.floor_id, 'صناديق الخراطيم · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
-        if (has_(ff.ext)) add('ff', 'ff:ex:' + f.floor_id, 'الطفايات · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
+        if (has_(ff.spr) && noSpr.indexOf(f.floor_id) === -1) add('ff', 'ff:cv:' + f.floor_id, 'صمام التحكم والرشاشات · ' + floorLabel_(f), [f.floor_id]);
+        // الخراطيم بعدد السلالم التي تخدم الدور (الصندوق عند السلم)، والطفايات بعدد الممر؛ ولكل دور عدده إن اختلف
+        var nh = has_(hsf[f.floor_id]) ? cnt_(hsf[f.floor_id]) : (sPer[f.floor_id] || 1), ne = has_(exf[f.floor_id]) ? cnt_(exf[f.floor_id]) : ex0;
+        if (has_(ff.hose) && nh) add('ff', 'ff:hs:' + f.floor_id, 'صناديق الخراطيم (' + nh + ') · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
+        if (has_(ff.ext) && ne) add('ff', 'ff:ex:' + f.floor_id, 'الطفايات (' + ne + ') · ممر ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
       });
+      if (has_(ff.ext)) {
+        var FX = {}; F.forEach(function (f) { FX[f.floor_id] = f; });
+        Db.all('Rooms', function (r) { return r.hotel_id === hotelId && FX[r.floor_id] && EXT_TYPES_.indexOf(String(r.ftype || '')) !== -1; }).forEach(function (r) { add('ff', 'ff:exr:' + r.room_id, 'طفاية · ' + r.number, [r.floor_id], { crit: 'weak' }); });
+      }
       n = cnt_(ff.avs); for (i = 0; i < n; i++) add('ff', 'ff:avs:' + i, nth_('محطة صمام الإنذار', i, n), []);
       n = cnt_(ff.fdc); for (i = 0; i < n; i++) add('ff', 'ff:fdc:' + i, nth_('وصلة الدفاع المدني', i, n), [], { crit: 'weak' });
-      (ff.local || []).forEach(function (l) { var pl = String(l.place || '').trim(); if (!pl || !LOCAL[l.kind]) return; add('ff', 'ff:loc:' + l.kind + ':' + (l.floor || '') + ':' + pl, localName_(l), l.floor ? [l.floor] : [], { tier: l.kind === 'wet' ? 2 : '' }); });
+      (ff.local || []).forEach(function (l) { var pl = String(l.place || '').trim(); if (!pl || !LOCAL[l.kind]) return; var lk = l.kind + ':' + (l.floor || '') + ':' + pl, tr = l.kind === 'wet' ? 2 : '';
+        add('ff', 'ff:loc:' + lk, localName_(l), l.floor ? [l.floor] : [], { tier: tr });
+        if (hasPanel_(l)) add('ff', 'ff:lp:' + lk, panelName_(l), l.floor ? [l.floor] : [], { tier: tr }); });
     }
     if (pu) {
       n = cnt_(pu.jockey); for (i = 0; i < n; i++) add('pu', 'pu:jk:' + i, nth_('مضخة الجوكي', i, n), [], { crit: 'weak' });
@@ -182,7 +202,13 @@ var Safety = (function () {
       if (has_(ge.fuel)) add('ge', 'ge:fuel', 'خزان وقود المولدات', []);
     }
     if (al) {
-      n = cnt_(al.main); for (i = 0; i < n; i++) add('al', 'al:main:' + i, nth_('لوحة الإنذار الرئيسية', i, n), []);
+      var TW = twKeys_(F);
+      if (TW.length > 1 && al.mainTw) {
+        // لوحة لكل برج تخدم أدواره، والأدوار المشتركة للوحة البرج المختار (al.shared، الافتراضي الأول)
+        var sh = TW.indexOf(al.shared) !== -1 ? al.shared : TW[0];
+        TW.forEach(function (tw) { var m = has_(al.mainTw[tw]) ? cnt_(al.mainTw[tw]) : 0, fl = F.filter(function (f) { var t = String(f.tower || ''); return t === tw || (!t && tw === sh); }).map(function (f) { return f.floor_id; });
+          for (i = 0; i < m; i++) add('al', 'al:main:' + tw + ':' + i, nth_('لوحة الإنذار', i, m) + ' · ' + towerName_(tw), fl); });
+      } else { n = cnt_(al.main); for (i = 0; i < n; i++) add('al', 'al:main:' + i, nth_('لوحة الإنذار الرئيسية', i, n), []); }
       n = cnt_(al.sub); for (i = 0; i < n; i++) add('al', 'al:sub:' + i, nth_('اللوحة الفرعية', i, n), [], { crit: 'weak' });
       if (has_(al.dact)) add('al', 'al:dact', 'جهاز الإرسال للدفاع المدني', []);
       if (al.zones === 'floor') F.forEach(function (f) { add('al', 'al:z:' + f.floor_id, 'زون الإنذار · ' + floorLabel_(f), [f.floor_id]); });
@@ -216,6 +242,9 @@ var Safety = (function () {
       if (l.kind === 'wet') o.ff.push({ t: nm + ': وصلات الانصهار والتشغيل اليدوي وفصل الغاز', fx: fx }, { t: nm + ': نظافة الشفاط والمجاري من الدهون', fx: fx });
       else if (l.kind === 'co2') o.ff.push({ t: nm + ': الوضع آلي غير معزول، وزر الإيقاف ولافتات التحذير', fx: { sys: 'ff', equip: nm, sev: 'cr' } });
       else o.ff.push({ t: nm + ': الكواشف والتشغيل وإحكام الغرفة', fx: fx });
+      if (hasPanel_(l)) { var pn = panelName_(l);
+        o.ff.push({ t: pn + ': خالية من الأعطال، وزر الإيقاف (Abort) والإطلاق اليدوي', fx: { sys: 'ff', equip: pn, sev: 'cr' } });
+        if (o.al && c.al) o.al.push({ t: 'إشارة «' + pn + '» تصل لوحة الإنذار' }); }
     });
     return o;
   }
@@ -223,7 +252,9 @@ var Safety = (function () {
   /** أسئلة «لا أعلم» للمسح الأولي للمتعهد: [{k: 'pu.diesel', l, t}] */
   function asks(hotelId, c) {
     c = c || cfg(hotelId); var q = [];
-    FIELDS.forEach(function (f) { var s = c[f[0]]; if (s && (s[f[1]] === null || s[f[1]] === undefined || s[f[1]] === '')) q.push({ k: f[0] + '.' + f[1], sys: f[0], l: f[2], t: f[3] }); });
+    var mt = c.al && c.al.mainTw;
+    FIELDS.forEach(function (f) { var s = c[f[0]]; if (mt && f[0] === 'al' && f[1] === 'main') return; if (s && (s[f[1]] === null || s[f[1]] === undefined || s[f[1]] === '')) q.push({ k: f[0] + '.' + f[1], sys: f[0], l: f[2], t: f[3] }); });
+    if (mt) Object.keys(mt).forEach(function (tw) { if (!has_(mt[tw])) q.push({ k: 'al.mainTw.' + tw, sys: 'al', l: 'لوحات الإنذار الرئيسية · ' + towerName_(tw), t: 'n' }); });
     if (c.al && c.al.zones === null) q.push({ k: 'al.zones', sys: 'al', l: 'زونات الإنذار: زون لكل دور؟', t: 'yn' });
     return q;
   }
@@ -242,11 +273,23 @@ var Safety = (function () {
       out.eg.ltf = {}; Object.keys(d.eg.ltf || {}).forEach(function (k) { var x = v(d.eg.ltf[k], 'n'); if (fl(k) && x !== null && x !== out.eg.lt) out.eg.ltf[k] = x; });
       out.eg.mag = (d.eg.mag || []).slice(0, 60).map(function (m) { return { floor: fl(m.floor), place: String(m.place || '').trim().slice(0, 60) }; }).filter(function (m) { return m.place; });
     }
-    if (out.ff) out.ff.local = (d.ff.local || []).slice(0, 40).map(function (l) { return { kind: LOCAL[l.kind] ? l.kind : 'other', floor: fl(l.floor), place: String(l.place || '').trim().slice(0, 60), cyl: v(l.cyl, 'n'), mode: MODES[l.mode] ? l.mode : 'both' }; }).filter(function (l) { return l.place; });
+    function perFl(o, def) { var r = {}; Object.keys(o || {}).forEach(function (k) { var x = v(o[k], 'n'); if (fl(k) && x !== null && x !== def) r[k] = x; }); return r; }
+    if (out.ff) {
+      out.ff.local = (d.ff.local || []).slice(0, 40).map(function (l) { var k = LOCAL[l.kind] ? l.kind : 'other', pn = l.panel === null || l.panel === undefined || l.panel === '' ? (PANEL_[k] ? 1 : 0) : (Number(l.panel) ? 1 : 0); return { kind: k, floor: fl(l.floor), place: String(l.place || '').trim().slice(0, 60), cyl: v(l.cyl, 'n'), mode: MODES[l.mode] ? l.mode : 'both', panel: pn }; }).filter(function (l) { return l.place; });
+      out.ff.nospr = (d.ff.nospr || []).map(fl).filter(String);
+      out.ff.hsf = perFl(d.ff.hsf, undefined);
+      out.ff.ex = v(d.ff.ex, 'n'); if (out.ff.ex === null) out.ff.ex = 2;
+      out.ff.exf = perFl(d.ff.exf, out.ff.ex);
+    }
     if (out.al) {
       var z = d.al.zones;
       out.al.zones = z === 'floor' || z === 'none' ? z : Array.isArray(z) ? z.slice(0, 80).map(function (x) { return { n: String(x.n || '').trim().slice(0, 30), floors: (x.floors || []).map(fl).filter(String) }; }).filter(function (x) { return x.n; }) : null;
       out.al.links = (d.al.links || []).filter(function (k) { return LINKS[k]; });
+      if (tws.length > 1 && d.al.mainTw) {
+        out.al.mainTw = {}; var sum = 0, unk = false;
+        tws.forEach(function (tw) { var x = v(d.al.mainTw[tw], 'n'); out.al.mainTw[tw] = x; if (x === null) unk = true; else sum += x; });
+        out.al.main = unk ? null : sum; out.al.shared = tws.indexOf(d.al.shared) !== -1 ? d.al.shared : tws[0];
+      }
     }
     if (out.ge) out.ge.feeds = (d.ge.feeds || []).filter(function (k) { return FEEDS[k]; });
     return out;
@@ -286,7 +329,7 @@ var Safety = (function () {
       if (!(x.k in (ans || {}))) return; var a = ans[x.k]; if (a === null || a === '' || a === undefined) return;
       var p = x.k.split('.');
       if (x.k === 'al.zones') c.al.zones = Number(a) ? 'floor' : 'none';
-      else { var n = Number(a); if (isNaN(n) || n < 0) throw new Error('أدخل عدداً صحيحاً (0 = غير موجود).'); c[p[0]][p[1]] = x.t === 'yn' ? (n ? 1 : 0) : Math.min(50, Math.floor(n)); }
+      else { var n = Number(a); if (isNaN(n) || n < 0) throw new Error('أدخل عدداً صحيحاً (0 = غير موجود).'); var vv = x.t === 'yn' ? (n ? 1 : 0) : Math.min(50, Math.floor(n)); if (p.length === 3) c[p[0]][p[1]][p[2]] = vv; else c[p[0]][p[1]] = vv; }
       done[x.k] = 1;
     });
     if (!Object.keys(done).length) throw new Error('أجب عن بند واحد على الأقل.');
