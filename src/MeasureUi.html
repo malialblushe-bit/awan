@@ -423,19 +423,33 @@ var PRC={
   PRC.REP.forEach(function(n){if(!G.rep.some(function(r){return r[0]===n}))G.rep.push([n,null])});
   // بهوية «كشف الخدمات المنفذة» نفسها (STMT_CSS): الرأس بخط كحلي، والبطاقات الأربع، وجدول bill، والتذييل والتوقيع
   var money=function(v){return (Math.round(v*100)/100).toLocaleString('en-US')},n=0,
-   sec=function(t,L){if(!L.length)return '';return '<tr><td colspan="3" style="padding-top:12px"><b>'+esc(T(t))+'</b></td></tr>'+L.map(function(r){n++;return '<tr><td>'+n+'</td><td>'+esc(T(r[0]))+'</td><td>'+(r[1]==null?'<span class="muted">'+T('بعرض سعر المتعهد وقرار المهندس')+'</span>':'<b>'+money(r[1])+'</b>')+'</td></tr>'}).join('')};
-  var body=sec('الإصلاحات',G.fix)+sec('الغسيل',G.wash)+sec('تعبئة الفريون',G.fr)+sec('بعرض السعر',G.rep);
+   sec=function(t,L){if(!L.length)return [];return ['<tr class="g"><td colspan="3" style="padding-top:12px"><b>'+esc(T(t))+'</b></td></tr>'].concat(L.map(function(r){n++;return '<tr><td>'+n+'</td><td>'+esc(T(r[0]))+'</td><td>'+(r[1]==null?'<span class="muted">'+T('بعرض سعر المتعهد وقرار المهندس')+'</span>':'<b>'+money(r[1])+'</b>')+'</td></tr>'}))};
+  var rows=sec('الإصلاحات',G.fix).concat(sec('الغسيل',G.wash),sec('تعبئة الفريون',G.fr),sec('بعرض السعر',G.rep));
     var head='<div class="row" style="align-items:flex-start;border-bottom:3px solid var(--navy);padding-bottom:8px">'+STM.brand(T('الخدمات المقدمة من المتعهد'))+'<div style="text-align:end" class="small">'+T('تاريخ الإصدار')+': '+dmyY(Date.now())+'</div></div>'+
    '<div class="kv" style="margin-top:8px;grid-template-columns:repeat(3,1fr)"><div><span>'+T('مقدم الخدمة')+'</span><b>'+esc(c.name)+'</b></div><div><span>'+T('نوع الخدمة')+'</span><b>'+T(TYPE.ac)+'</b></div><div><span>'+T('النطاق المكاني')+'</span><b>'+esc((x.hotels||[]).join('، '))+'</b></div></div>';
-  var tbl=G.fix.length+G.wash.length+G.fr.length?'<h3 style="font-size:17px;margin:18px 0 8px">'+T('أسعار الخدمات')+'</h3><table class="bill"><thead><tr><th>#</th><th>'+T('الخدمة')+'</th><th>'+T('سعر الوحدة (ريال)')+'</th></tr></thead><tbody>'+body+'</tbody></table>':'<p>'+T('لا أسعار في هذا العقد بعد.')+'</p>';
+  var has=G.fix.length+G.wash.length+G.fr.length,th='<h3 style="font-size:17px;margin:18px 0 8px">'+T('أسعار الخدمات')+'</h3><table class="bill"><thead><tr><th>#</th><th>'+T('الخدمة')+'</th><th>'+T('سعر الوحدة (ريال)')+'</th></tr></thead><tbody></tbody></table>';
   var end='<div style="margin-top:14px" class="small"><b>'+T('أُعد آلياً بواسطة نظام أعوان')+'</b> · '+dmyY(Date.now())+' '+hm(Date.now())+'</div><p class="small muted" style="margin:6px 0 0">'+T('وثيقة داخلية')+'</p>';
-  return '<section class="qpg stmt">'+head+tbl+'<div class="pend">'+end+'</div><div class="pf"><span></span><span>'+T('الخدمات المقدمة من المتعهد')+'</span></div></section>'},
- out:function(L){var pages=L.map(PRC.page),n=pages.length;pages=pages.map(function(p,i){return p.replace('<div class="pf"><span></span>','<div class="pf"><span>'+F('صفحة {0} من {1}',i+1,n)+'</span>')});
+  return {head:head,th:th,rows:has?rows:[],empty:'<p>'+T('لا أسعار في هذا العقد بعد.')+'</p>',end:end}},
+ /** صفحات A4 بالقياس الفعلي كالكشف: الترويسة في كل صفحة، وعنوان القسم لا يبقى وحده آخر الصفحة، والتذييل «صفحة n من N» */
+ pag:function(doc,L){var body=doc.body;body.innerHTML='';var pages=[];
+  L.forEach(function(x){var cur,tb=null;
+   var add=function(){var s=doc.createElement('section');s.className='qpg stmt';s.innerHTML=x.head+'<div class="pgb"></div><div class="pf"><span></span><span>'+T('الخدمات المقدمة من المتعهد')+'</span></div>';body.appendChild(s);cur={s:s,b:s.querySelector('.pgb')};pages.push(cur);tb=null};
+   var ok=function(){return cur.b.offsetTop+cur.b.offsetHeight<=cur.s.querySelector('.pf').offsetTop-8};
+   var start=function(){cur.b.insertAdjacentHTML('beforeend',x.th);var t=cur.b.querySelectorAll('table');tb=t[t.length-1].tBodies[0]};
+   add();
+   x.rows.forEach(function(r){if(!tb)start();tb.insertAdjacentHTML('beforeend',r);
+    if(!ok()){var mv=[tb.removeChild(tb.lastElementChild)];if(tb.lastElementChild&&tb.lastElementChild.className==='g')mv.unshift(tb.removeChild(tb.lastElementChild));
+     add();start();mv.forEach(function(e){tb.appendChild(e)})}});
+   if(!x.rows.length)cur.b.insertAdjacentHTML('beforeend',x.empty);
+   cur.b.insertAdjacentHTML('beforeend','<div class="pend">'+x.end+'</div>');
+   if(!ok()){var e=cur.b.lastElementChild;cur.b.removeChild(e);add();cur.b.appendChild(e)}});
+  pages.forEach(function(pg,k){pg.s.querySelector('.pf span').textContent=F('صفحة {0} من {1}',k+1,pages.length)})},
+ out:function(L){var pages=L.map(PRC.page);
   var css=[].slice.call(document.querySelectorAll('style')).map(function(s){return s.outerHTML}).join(''),vars=themeVars((curTheme||'shared').split('|')[0]);
   var w=window.open('','_blank');if(!w){toast('اسمح بالنوافذ المنبثقة للطباعة.','err');return}
-  w.document.write('<!doctype html><html lang="ar" dir="rtl" style="'+vars+'"><head><meta charset="utf-8"><title>'+esc(T('الخدمات المقدمة من المتعهد')+' · '+L[0].name)+'</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">'+css+STMT_CSS+'<style>.qpg.stmt{height:auto!important;min-height:297mm;overflow:visible!important;padding-bottom:24mm!important}.qpg .bill td:last-child,.qpg .bill th:last-child{text-align:end}</style></head><body>'+pages.join('')+'</body></html>');
+  w.document.write('<!doctype html><html lang="ar" dir="rtl" style="'+vars+'"><head><meta charset="utf-8"><title>'+esc(T('الخدمات المقدمة من المتعهد')+' · '+L[0].name)+'</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">'+css+STMT_CSS+'<style>.qpg .bill td:last-child,.qpg .bill th:last-child{text-align:end}</style></head><body></body></html>');
   w.document.close();
-  var go=function(){(w.document.fonts?w.document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){w.focus();w.print()},300)})};if(w.document.readyState==='complete')go();else w.onload=go}
+  var go=function(){(w.document.fonts?w.document.fonts.ready:Promise.resolve()).then(function(){PRC.pag(w.document,pages);setTimeout(function(){w.focus();w.print()},300)})};if(w.document.readyState==='complete')go();else w.onload=go}
 };
 /** الزحام: أزرار العقد الثانوية في قائمة «إعدادات العقد» (يبقى الظاهر: الحالة و«عقد جديد / تجديد») */
 (function(){var r0=render;render=function(){r0();try{[].forEach.call(document.querySelectorAll('.cacts'),function(c){if(c.dataset.done)return;c.dataset.done=1;var bs=[].slice.call(c.children).filter(function(x){return x.tagName!=='SPAN'&&!x.dataset.keep});if(bs.length<4)return;var d=document.createElement('details');d.className='more';d.innerHTML='<summary class="btn btn-o sm">'+T('إعدادات العقد')+' ▾</summary><div></div>';bs.slice(1).forEach(function(b){d.lastChild.appendChild(b)});c.appendChild(d)})}catch(e){}}})();
