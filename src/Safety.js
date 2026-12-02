@@ -137,21 +137,23 @@ var Safety = (function () {
     function add(sys, key, name, floors, o) { o = o || {}; if (seen[key]) return; seen[key] = 1; out.push({ auto: key, sys: sys, name: name, floors: (floors || []).filter(String), tier: o.tier || '', grp: o.grp || '', alt: o.alt || '', crit: o.crit === 'weak' ? 'weak' : 'down' }); }
     var eg = c.eg, ff = c.ff, pu = c.pu, ge = c.ge, al = c.al, i, n;
     if (eg) {
-      var multi = twKeys_(F).length > 1;
+      var multi = twKeys_(F).length > 1, nS = {}, lt0 = has_(eg.lt) ? cnt_(eg.lt) : 2, ltf = eg.ltf || {};
       Object.keys(eg.stairs || {}).forEach(function (tw) {
         (eg.stairs[tw] || []).forEach(function (st, si) {
           var sn = String(st.n || String.fromCharCode(65 + si)).trim(), lbl = 'سلم ' + sn + (multi && tw ? ' · ' + towerName_(tw) : ''), alt = tw + '|' + sn, SF = stairFloors_(F, multi ? tw : '', st);
           SF.forEach(function (f) { add('eg', 'eg:st:' + alt + ':' + f.floor_id, 'باب الحريق · ' + lbl + ' · ' + f.name, [f.floor_id], { grp: 'eg-f-' + f.floor_id, alt: alt }); });
-          add('eg', 'eg:stl:' + alt, 'كشافات ولافتات الخروج · ' + lbl, SF.map(function (f) { return f.floor_id; }), { crit: 'weak' });
+          SF.forEach(function (f) { nS[f.floor_id] = (nS[f.floor_id] || 0) + 1; });
+          add('eg', 'eg:stl:' + alt, 'كشافات الطوارئ · ' + lbl, SF.map(function (f) { return f.floor_id; }), { crit: 'weak' });
           if (Number(st.roof) === 1) add('eg', 'eg:roof:' + alt, 'باب السطح · ' + lbl, [], { crit: 'weak' });
         });
       });
       (eg.mag || []).forEach(function (m) { var pl = String(m.place || '').trim(); if (pl) add('eg', 'eg:mag:' + (m.floor || '') + ':' + pl, 'الباب المغناطيسي · ' + pl, m.floor ? [m.floor] : []); });
       n = cnt_(eg.exits); for (i = 0; i < n; i++) add('eg', 'eg:exit:' + i, nth_('المخرج النهائي', i, n), [], { grp: 'eg-exit', alt: 'x' + i });
-      // كشافات الطوارئ ولافتات الخروج لكل دور تلقائياً (وجودها وعطلها يظهر في الفحص الدوري)
+      // لكل دور: كشافات الممر بعددها (افتراضي 2، ويختلف لدور)، ولافتات الخروج بعدد السلالم التي تخدمه؛ النقص والعطل يظهران في الفحص الدوري
       F.forEach(function (f) {
-        add('eg', 'eg:lt:' + f.floor_id, 'كشافات الطوارئ · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
-        add('eg', 'eg:sg:' + f.floor_id, 'لافتات الخروج · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
+        var nl = has_(ltf[f.floor_id]) ? cnt_(ltf[f.floor_id]) : lt0, ns = nS[f.floor_id] || 0;
+        if (nl) add('eg', 'eg:lt:' + f.floor_id, 'كشافات الطوارئ (' + nl + ') · ممر ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
+        if (ns) add('eg', 'eg:sg:' + f.floor_id, 'لافتات الخروج (' + ns + ') · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
       });
       if (has_(eg.press)) add('eg', 'eg:press', 'مراوح ضغط السلالم', [], { crit: 'weak' });
       // نقاط التجمع تُعرَّف مرافقَ في هيكل الفندق (نوع «نقاط التجمع»)
@@ -236,6 +238,8 @@ var Safety = (function () {
     if (out.eg) {
       out.eg.stairs = {};
       tws.forEach(function (tw) { var L = ((d.eg.stairs || {})[tw] || []).slice(0, 12); out.eg.stairs[tw] = L.map(function (st, i) { return { n: String(st.n || String.fromCharCode(65 + i)).trim().slice(0, 12), from: fl(st.from), to: fl(st.to), roof: Number(st.roof) ? 1 : 0 }; }); });
+      out.eg.lt = v(d.eg.lt, 'n'); if (out.eg.lt === null) out.eg.lt = 2;
+      out.eg.ltf = {}; Object.keys(d.eg.ltf || {}).forEach(function (k) { var x = v(d.eg.ltf[k], 'n'); if (fl(k) && x !== null && x !== out.eg.lt) out.eg.ltf[k] = x; });
       out.eg.mag = (d.eg.mag || []).slice(0, 60).map(function (m) { return { floor: fl(m.floor), place: String(m.place || '').trim().slice(0, 60) }; }).filter(function (m) { return m.place; });
     }
     if (out.ff) out.ff.local = (d.ff.local || []).slice(0, 40).map(function (l) { return { kind: LOCAL[l.kind] ? l.kind : 'other', floor: fl(l.floor), place: String(l.place || '').trim().slice(0, 60), cyl: v(l.cyl, 'n'), mode: MODES[l.mode] ? l.mode : 'both' }; }).filter(function (l) { return l.place; });

@@ -1814,7 +1814,7 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   const F = run(`Db.all('Floors', function (f) { return f.hotel_id === '${HID}'; }).sort(sortFloors_)`);
   const tws = [...new Set(F.map(f => String(f.tower || '')).filter(Boolean))], keys = tws.length ? tws : [''];
   const stairs = {}; keys.forEach(k => { stairs[k] = [{ n: 'A', roof: 1 }, { n: 'B' }]; });
-  const cfg = { eg: { stairs, exits: null, press: 0, mag: [{ floor: F[0].floor_id, place: 'باب المطعم' }] },
+  const cfg = { eg: { stairs, exits: null, press: 0, lt: 2, ltf: { [F[0].floor_id]: 3 }, mag: [{ floor: F[0].floor_id, place: 'باب المطعم' }] },
     ff: { spr: 1, hose: 0, ext: 1, avs: 1, fdc: 1, local: [{ kind: 'wet', floor: F[0].floor_id, place: 'مطبخ المطعم', cyl: 2, mode: 'both' }, { kind: 'co2', floor: '', place: 'غرفة المولد', cyl: 4, mode: 'manual' }] },
     pu: { jockey: 1, elec: 1, diesel: 0, tank: 1, test: null }, ge: { gens: 1, ats: 1, fuel: 1, feeds: ['pump'] },
     al: { main: 1, sub: 0, dact: 1, zones: 'floor', links: ['el', 'hvac'] } };
@@ -1824,7 +1824,8 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   const doors = U.filter(u => /^باب الحريق/.test(u.name)); if (!doors.length || doors.some(u => !/^eg-f-/.test(u.grp))) throw new Error('doors');
   const g0 = doors.filter(u => u.grp === doors[0].grp); eq(g0.length, 2);   // درجان يخدمان الدور: بديلان
   eq(U.filter(u => /^باب السطح/.test(u.name)).length, keys.length);
-  eq(U.filter(u => /^كشافات الطوارئ · /.test(u.name) && u.crit === 'weak').length >= F.length, true);
+  eq(U.filter(u => /^كشافات الطوارئ \(2\) · ممر /.test(u.name) && u.crit === 'weak').length, F.length - 1);   // الممر بعدده، والدور المختلف بعدده
+  eq(U.some(u => u.name === 'كشافات الطوارئ (3) · ممر ' + run(`floorLabel_(Db.get('Floors', '${F[0].floor_id}'))`)), true);
   eq(U.filter(u => /^صمام التحكم والرشاشات/.test(u.name)).length, F.length); eq(U.filter(u => /^صناديق الخراطيم/.test(u.name)).length, 0);
   const wet = U.find(u => u.name === 'إطفاء كيميائي رطب · مطبخ المطعم'); eq(wet.tier, 2); eq(wet.floors[0], F[0].floor_id);
   eq(U.filter(u => u.grp === 'pu-main').length, 2);   // المضخة الكهربائية ولوحتها: بديل واحد بلا ديزل
@@ -1835,7 +1836,7 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   eq(it.ff.some(x => /صناديق الخراطيم/.test(x.t)), false); eq(it.ff.filter(x => /مطبخ المطعم/.test(x.t)).length, 3); eq(it.ff.filter(x => /غرفة المولد/.test(x.t)).length, 2);
   eq(it.al.length, 8 + 2 + 1); eq(it.al[10].fx.sys, 'eg');
   eq(run(`Safety.asks('${HID}')`).map(q => q.k).sort().join(','), 'eg.exits,pu.test');
-  eq(U.filter(u => /^لافتات الخروج · /.test(u.name)).length, F.length); eq(U.filter(u => /^كشافات ولافتات الخروج · سلم/.test(u.name)).length, keys.length * 2);
+  eq(U.filter(u => /^لافتات الخروج \(2\) · /.test(u.name)).length, F.length); eq(U.filter(u => /^كشافات الطوارئ · سلم/.test(u.name)).length, keys.length * 2);   // اللافتات بعدد السلالم في كل دور
   eq(run(`Safety.hotelMeta('${HID}')`).ge2pu, true);
   // المتعهد: البنود وأسئلة المسح في الإقلاع، والفحص بطول بنود الفندق
   const conId = run(`Db.find('Contractors', function (c) { return c.type === 'sf'; }).con_id`);
