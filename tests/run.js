@@ -1810,6 +1810,57 @@ t('السلامة: الأنظمة والوحدات بأدوار متعددة، �
   if (web && web.token) { const tr = run(`apiConAct('${web.token}', 'tech', null, { hotel_id: '${HID}', sys: 'ge', title: 'تقرير المولد', att: ['data:application/pdf;base64,AAAA'] })`); if (!tr) throw new Error('tech'); }
 });
 
+t('السلامة: تهيئة النظام بالقوالب: الوحدات المولّدة والبدائل، بنود الفحص حسب التكوين، المتابعة على الوحدة المرتبطة، والمسح الأولي للمتعهد', () => {
+  const F = run(`Db.all('Floors', function (f) { return f.hotel_id === '${HID}'; }).sort(sortFloors_)`);
+  const tws = [...new Set(F.map(f => String(f.tower || '')).filter(Boolean))], keys = tws.length ? tws : [''];
+  const stairs = {}; keys.forEach(k => { stairs[k] = [{ n: 'A', roof: 1 }, { n: 'B' }]; });
+  const cfg = { eg: { stairs, exits: 2, lights: 1, signs: null, press: 0, assembly: 1, mag: [{ floor: F[0].floor_id, place: 'باب المطعم' }] },
+    ff: { spr: 1, hose: 0, ext: 1, avs: 1, fdc: 1, local: [{ kind: 'wet', floor: F[0].floor_id, place: 'مطبخ المطعم', cyl: 2, mode: 'both' }, { kind: 'co2', floor: '', place: 'غرفة المولد', cyl: 4, mode: 'manual' }] },
+    pu: { jockey: 1, elec: 1, diesel: 0, tank: 1, test: null }, ge: { gens: 1, ats: 1, fuel: 1, feeds: ['pump'] },
+    al: { main: 1, sub: 0, dact: 1, zones: 'floor', links: ['el', 'hvac'] } };
+  throws(`apiAdmSafetyCfg('${engTok}', '${HID}', {})`, '');
+  const st = run(`apiAdmSafetyCfg('${adminTok}', '${HID}', ${JSON.stringify(cfg)})`); if (!(st.added > 20)) throw new Error('added ' + st.added);
+  let U = run(`Safety.units('${HID}')`);
+  const doors = U.filter(u => /^باب الحريق/.test(u.name)); if (!doors.length || doors.some(u => !/^eg-f-/.test(u.grp))) throw new Error('doors');
+  const g0 = doors.filter(u => u.grp === doors[0].grp); eq(g0.length, 2);   // درجان يخدمان الدور: بديلان
+  eq(U.filter(u => /^باب السطح/.test(u.name)).length, keys.length);
+  eq(U.filter(u => /^كشافات الطوارئ · /.test(u.name) && u.crit === 'weak').length >= F.length, true);
+  eq(U.filter(u => /^صمام التحكم والرشاشات/.test(u.name)).length, F.length); eq(U.filter(u => /^صناديق الخراطيم/.test(u.name)).length, 0);
+  const wet = U.find(u => u.name === 'إطفاء كيميائي رطب · مطبخ المطعم'); eq(wet.tier, 2); eq(wet.floors[0], F[0].floor_id);
+  eq(U.filter(u => u.grp === 'pu-main').length, 2);   // المضخة الكهربائية ولوحتها: بديل واحد بلا ديزل
+  const gen = U.find(u => u.name === 'المولد');
+  // البنود حسب التكوين
+  const it = run(`Safety.items('${HID}')`);
+  eq(it.pu.some(x => /الديزل/.test(x.t)), false); eq(it.pu.some(x => /صمام الاختبار/.test(x.t)), false);
+  eq(it.ff.some(x => /صناديق الخراطيم/.test(x.t)), false); eq(it.ff.filter(x => /مطبخ المطعم/.test(x.t)).length, 3); eq(it.ff.filter(x => /غرفة المولد/.test(x.t)).length, 2);
+  eq(it.al.length, 8 + 2 + 1); eq(it.al[10].fx.sys, 'eg');
+  eq(run(`Safety.asks('${HID}')`).map(q => q.k).sort().join(','), 'eg.signs,pu.test');
+  eq(run(`Safety.hotelMeta('${HID}')`).ge2pu, true);
+  // المتعهد: البنود وأسئلة المسح في الإقلاع، والفحص بطول بنود الفندق
+  const conId = run(`Db.find('Contractors', function (c) { return c.type === 'sf'; }).con_id`);
+  const pin = run(`apiAdmResetPin('${adminTok}', '${conId}')`).pin, tok = run(`apiConLogin('WARIF2', '${pin}')`).token;
+  const cb = run(`apiConBoot('${tok}')`), ho = cb.hotels.find(h => h.id === HID); eq(ho.sfit.pu.length, 9); eq(ho.sfask.length, 2);
+  throws(`apiConAct('${tok}', 'new', null, { outcome: 'pm', units: ['al'], 'g|al': '${'x'.repeat(8)}', 'w|al': 'نعم', att: ['data:image/jpeg;base64,AAAA'] })`, 'ناقصة');
+  run(`apiConAct('${tok}', 'new', null, { outcome: 'pm', units: ['al'], 'g|al': '${'x'.repeat(10)}o', 'w|al': 'نعم', att: ['data:image/jpeg;base64,AAAA'] })`);
+  const mf = run(`Db.all('WorkOrders', function (x) { return x.type === 'sf' && x.follow_of && x.equip === 'الباب المغناطيسي · باب المطعم'; })`);
+  eq(mf.length, 1); eq(mf[0].sys, 'eg'); eq(mf[0].sev, 'cr'); eq(!!mf[0].down_from, true);
+  eq(run(`Db.all('WorkOrders', function (x) { return x.type === 'sf' && x.follow_of === '${mf[0].follow_of}' && x.sys === 'al'; })`).length, 0);   // لا متابعة على الإنذار نفسه
+  // المسح الأولي: المتعهد يؤكد «لا أعلم» فتتولد الوحدات
+  throws(`apiConAct('${tok}', 'sfcfg', null, { ans: {} })`, 'بند');
+  const sv = run(`apiConAct('${tok}', 'sfcfg', null, { ans: { 'eg.signs': '1', 'pu.test': '0' }, by: 'فهد' })`); if (!/2 بنود/.test(sv.result.msg)) throw new Error(sv.result.msg);
+  eq(run(`Safety.asks('${HID}')`).length, 0); eq(run(`Safety.cfg('${HID}').conf['eg.signs'].con`), 1);
+  U = run(`Safety.units('${HID}')`); eq(U.filter(u => /^لافتات الخروج · /.test(u.name)).length, F.length);
+  eq(U.find(u => u.name === 'المولد').id, gen.id);   // إعادة التوليد تحفظ المعرّف
+  // ديزل لاحقاً: بديل ثانٍ للمضخات، وتعطيل ما خرج من التكوين
+  const c2 = run(`Safety.cfg('${HID}')`); c2.pu.diesel = 1; c2.ff.local = c2.ff.local.slice(0, 1);
+  const st2 = run(`apiAdmSafetyCfg('${adminTok}', '${HID}', ${JSON.stringify(c2)})`);
+  eq(st2.added, 3); eq(st2.removed, 1);
+  U = run(`Safety.units('${HID}')`); eq(U.filter(u => u.grp === 'pu-main').length, 5); eq(U.some(u => /غرفة المولد/.test(u.name)), false);
+  eq(run(`Safety.hotelMeta('${HID}')`).ge2pu, false);
+  // الوحدات اليدوية لا تمسها التهيئة
+  eq(U.some(u => u.name === 'زون 1' && !u.auto), true);
+});
+
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {
   const cap = run(`apiAdmLaunchInventory('${adminTok}')`).cap; eq(cap.drive.pct, 21.3); eq(cap.cells.limit, 10000000); if (!(cap.cells.used > 0)) throw new Error('cells');
   throws(`apiAdmLaunchInventory('${engTok}')`, '');

@@ -155,17 +155,18 @@ var Orders = (function () {
   var PM_EL_N = 38;   // بنود نموذج الصيانة الدورية للمصاعد (1–38)
 
   /** يتحقق من زيارة الصيانة الدورية قبل أي كتابة */
-  function pmParse_(d, type) {
-    var units = (d.units || []).filter(String), sf = type === 'sf';
+  function pmParse_(d, type, hotelId) {
+    var units = (d.units || []).filter(String), sf = type === 'sf', SI = sf ? Safety.items(hotelId) : null;
     if (!units.length) throw new Error(sf ? 'اختر الأنظمة المشمولة في الزيارة.' : 'اختر المصاعد المشمولة في الزيارة.');
     var pm = { units: units, grid: {}, working: {} };
     units.forEach(function (u) {
-      var g = String(d['g|' + u] || ''), n = sf ? (Safety.ITEMS[u] || []).length : PM_EL_N, nm = sf ? 'نظام ' + Safety.sysName(u) : 'المصعد ' + u;
+      var g = String(d['g|' + u] || ''), n = sf ? (SI[u] || []).length : PM_EL_N, nm = sf ? 'نظام ' + Safety.sysName(u) : 'المصعد ' + u;
       if (sf && !Safety.isSys(u)) throw new Error('نظام غير معروف.');
       if (!new RegExp('^[xon]{' + n + '}$').test(g)) throw new Error('بنود ' + nm + ' ناقصة.');
       if (d['w|' + u] !== 'نعم' && d['w|' + u] !== 'لا') throw new Error('حدّد: هل ' + nm + ' يعمل الآن؟');
       pm.grid[u] = g; pm.working[u] = d['w|' + u];
     });
+    if (sf) pm.items = SI;
     return pm;
   }
 
@@ -202,7 +203,7 @@ var Orders = (function () {
     if (EQ && oc !== 'report' && oc !== 'pm' && !d.working) throw new Error('حدّد: ' + WN);
     // السلامة: في الحرج والمتوسط صورة اللوحة أو العدادات بعد الاستقرار شرط للتسليم (رأي الخبير، 1 ديسمبر)
     if (o.type === 'sf' && (o.sev === 'cr' || o.sev === 'md') && (oc === 'fix' || oc === 'ok') && !(d.photos || []).length) throw new Error('أرفق صورة شاشة اللوحة أو العدادات بعد الاستقرار.');
-    var pm = oc === 'pm' ? pmParse_(d, o.type) : null;
+    var pm = oc === 'pm' ? pmParse_(d, o.type, o.hotel_id) : null;
     if (oc === 'ok' && !(d.checked || []).length) throw new Error('سجّل ما فحصته حتى لو كان سليماً.');
     if (EQ && oc === 'diag' && !(d.rec || []).length) throw new Error('اختر القطعة الموصى باستبدالها.');
     if ((oc === 'comp' || oc === 'diag') && (o.decision === 'con' || o.decision === 'own')) throw new Error('هذه العملية معتمدة للتركيب. سجّل الإصلاح.');
@@ -231,6 +232,7 @@ var Orders = (function () {
     if (oc === 'comp') report.rep = replKind_(d.rep);
     if (pm) {
       report.units = pm.units; report.grid = pm.grid; report.working = pm.working;
+      if (pm.items) { report.items = {}; pm.units.forEach(function (u) { report.items[u] = (pm.items[u] || []).map(function (x) { return x.t; }); }); }
       report.techs = d.techs || ''; report.replaced = d.replaced || ''; report.adjust = d.adjust || ''; report.toreplace = d.toreplace || ''; report.others = d.others || '';
     }
     var hist = parse_(o.report, null);
@@ -289,13 +291,21 @@ var Orders = (function () {
         var down = pm.working[u] === 'لا';
         if (!bad.length && !down) return;
         var sfu = o.type === 'sf';
-        var f2 = create({
-          hotel_id: o.hotel_id, type: o.type, kind: 'corrective', source: 'contractor', con_id: o.con_id, equip: sfu ? '' : u, sys: sfu ? u : '', sev: sfu ? (down ? 'cr' : 'md') : '',
-          symptom: down ? (sfu ? 'النظام متوقف' : 'متوقف') : (sfu ? 'متابعة فحص دوري' : 'متابعة صيانة دورية'), follow_of: woId,
-          description: (bad.length ? 'بنود تحتاج صيانة أو استبدال: ' + bad.join('، ') : '') + (d.toreplace ? (bad.length ? ' · ' : '') + d.toreplace : '')
-        }, con ? con.name : s.id).order;
-        Db.update('WorkOrders', f2.wo_id, { arrived_at: t, work_from: '' });
-        extra.push('فُتحت متابعة ' + f2.wo_id + ' لـ ' + (sfu ? Safety.sysName(u) : u));
+        // السلامة: بنود بأسمائها، والبند المرتبط بوحدة في نظام آخر (باب مغناطيسي لا ينفتح بالإنذار، إطفاء موضعي) متابعته على تلك الوحدة
+        var IT = sfu && pm.items ? pm.items[u] || [] : [], sep = {};
+        if (sfu) bad = bad.filter(function (i) { var x = IT[i - 1]; if (x && x.fx) { var k = x.fx.sys + '|' + x.fx.equip; (sep[k] = sep[k] || { fx: x.fx, t: [] }).t.push(x.t); return false; } return true; });
+        var opens = [];
+        if (bad.length || down) opens.push({ equip: sfu ? '' : u, sys: sfu ? u : '', sev: sfu ? (down ? 'cr' : 'md') : '', sym: down ? (sfu ? 'النظام متوقف' : 'متوقف') : (sfu ? 'متابعة فحص دوري' : 'متابعة صيانة دورية'),
+          desc: (bad.length ? 'بنود تحتاج صيانة أو استبدال: ' + bad.map(function (i) { return sfu && IT[i - 1] ? IT[i - 1].t : i; }).join('، ') : '') + (d.toreplace ? (bad.length ? ' · ' : '') + d.toreplace : ''), lbl: sfu ? Safety.sysName(u) : u });
+        Object.keys(sep).forEach(function (k) { var x = sep[k]; opens.push({ equip: x.fx.equip, sys: x.fx.sys, sev: x.fx.sev, sym: 'متابعة فحص دوري', desc: 'من فحص نظام ' + Safety.sysName(u) + ': ' + x.t.join('، '), lbl: x.fx.equip }); });
+        opens.forEach(function (q) {
+          var f2 = create({
+            hotel_id: o.hotel_id, type: o.type, kind: 'corrective', source: 'contractor', con_id: o.con_id, equip: q.equip, sys: q.sys, sev: q.sev,
+            symptom: q.sym, follow_of: woId, description: q.desc
+          }, con ? con.name : s.id).order;
+          Db.update('WorkOrders', f2.wo_id, { arrived_at: t, work_from: '' });
+          extra.push('فُتحت متابعة ' + f2.wo_id + ' لـ ' + q.lbl);
+        });
       });
     }
     if ((d.custom || []).length) {
@@ -318,7 +328,7 @@ var Orders = (function () {
     var isPm = d.outcome === 'pm';
     // التحقق قبل الإنشاء حتى لا تبقى عملية ناقصة
     if ((OUTCOMES[con.type] || []).indexOf(d.outcome) === -1) throw new Error('اختر النتيجة.');
-    if (isPm) pmParse_(d, con.type);
+    if (isPm) pmParse_(d, con.type, hotelId);
     else if ((con.type === 'el' || con.type === 'sf') && d.outcome !== 'report' && !d.working) throw new Error(con.type === 'sf' ? 'حدّد: هل النظام يعمل الآن؟' : 'حدّد: هل المصعد يعمل الآن؟');
     if (con.type === 'sf' && !isPm && !Safety.isSys(d.sys)) throw new Error('اختر النظام.');
     var o = create({

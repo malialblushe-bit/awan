@@ -50,7 +50,7 @@ var SFX={
  pmSpecs:function(H,photo){var ho=SFX.conHotel(),plan=ho.sfpm||{},S=SFX.sysL(),names=S.map(function(s){return s.ar});
   if(!C.sel.units){var p=S.filter(function(s){return Number(plan[s.k])>0}).map(function(s){return s.ar});C.sel.units=p.length?p:names.slice()}
   var f=[H('الأنظمة','لكل نظام بنود الدليل الإرشادي: ✓ سليم · O يحتاج صيانة · — لا ينطبق'),{k:'many',key:'units',l:'الأنظمة المشمولة في الزيارة',opts:names,req:true},{k:'text',key:'techs',l:'أسماء الفنيين'}];
-  S.filter(function(s){return C.sel.units.indexOf(s.ar)!==-1}).forEach(function(s){f.push(H(SFX.ICO[s.k]+' '+T(s.ar)+' · '+F('{0} بنداً',(SFX.meta().items[s.k]||[]).length)),{k:'grid',unit:s.k,sec:0},{k:'one',key:'w|'+s.k,l:F('هل نظام {0} يعمل الآن؟',T(s.ar)),opts:['نعم','لا'],req:true})});
+  S.filter(function(s){return C.sel.units.indexOf(s.ar)!==-1}).forEach(function(s){f.push(H(SFX.ICO[s.k]+' '+T(s.ar)+' · '+F('{0} بنداً',(C.pmItems(s.k)||[]).length)),{k:'grid',unit:s.k,sec:0},{k:'one',key:'w|'+s.k,l:F('هل نظام {0} يعمل الآن؟',T(s.ar)),opts:['نعم','لا'],req:true})});
   f.push(H('التقرير الفني'),{k:'att',l:'تقرير الفحص الدوري للمتعهد (صورة أو PDF)',req:true});
   f.push(H('الملاحظات'),{k:'area',key:'replaced',l:'القطع المستبدلة'},{k:'area',key:'toreplace',l:'بنود تحتاج استبدالاً أو إعادة صيانة'},{k:'area',key:'others',l:'أخرى'},photo('صورة (اختياري)'));
   return f},
@@ -150,6 +150,146 @@ SFX.bld=function(h){var O=((W.b&&W.b.orders)||[]).filter(function(o){return o.ho
  return x};
 (function(){var v0=BLD.view;BLD.view=function(){var x=v0(),hs=BLD.hotels(),h=hs.filter(function(k){return k.id===BLD.hid()})[0];if(!h)return x;var sf=SFX.bld(h);if(!sf)return x;
  var i=x.indexOf('<h3 class="bld-h">');if(i<0)i=x.lastIndexOf('<p class="small muted"');return i<0?x+sf:x.slice(0,i)+sf+x.slice(i)}})();
+(function(){var D={"{0} بنود بانتظار تأكيدك": "{0} items awaiting your confirmation", "{0} لا أعلم": "{0} unknown", "{0}: لا درج متاح": "{0}: no stair available", "آخر دور": "Last floor", "أول دور": "First floor", "أدخل ما في الفندق من كل نظام بالأعداد، ويولّد النظام الوحدات بأسمائها وأدوارها، ويحسب البدائل: تعطّل بند له بديل «يُضعف» النظام، وتعطّل آخر بديل «يعطّله». «لا أعلم» يؤكده المتعهد في أول زيارة.": "Enter what the hotel has in each system as counts; the units are generated with their names and floors, and alternatives are calculated: a failed item with a backup “weakens” the system, losing the last backup “impairs” it. “Unknown” is confirmed by the contractor on the first visit.", "أسطوانات": "Cylinders", "أكّد تكوين أنظمة السلامة": "Confirm the safety systems setup", "أكّده المتعهد": "Confirmed by contractor", "أنظمة إطفاء موضعية": "Local suppression systems", "إرسال التأكيد": "Send confirmation", "إن كان يغذي المضخة الكهربائية وهي الوحيدة بلا ديزل، فتعطّل المولد يُظهر المضخات متعطلة.": "If it feeds the electric pump and that is the only pump (no diesel), a generator failure shows the pumps as impaired.", "اسم الدرج": "Stair name", "اعتماد التكوين": "Approve setup", "اعتُمد التكوين: أُضيفت {0} وحدة · بقيت {1} · أُزيلت {2}": "Setup approved: {0} units added · {1} kept · {2} removed", "الأبواب المغناطيسية": "Magnetic doors", "البديل يعمل": "backup working", "المبنى": "Building", "المطابخ (كيميائي رطب)، غرف المولد والكهرباء (CO2)، الخوادم (FM200)… لكل نظام سطر.": "Kitchens (wet chemical), generator and electrical rooms (CO2), servers (FM200)… one line per system.", "المكان: اختر مرفقاً أو اكتب": "Place: pick a facility or type", "المولد يغذي المضخة الوحيدة وهو متعطل": "The generator feeding the only pump is down", "النظام متوقف": "System down", "الوحدات": "Units", "باب مغناطيسي": "Magnetic door", "بلا زونات": "No zones", "تعطّله يعطّل النظام": "Failure impairs the system", "تعطّله يُضعف": "Failure weakens", "تغييرات غير معتمدة": "Unapproved changes", "تهيئة الأنظمة": "Systems setup", "درج": "Stair", "درج آخر": "Add stair", "درج أقل": "Remove stair", "روابط الإنذار": "Alarm interfaces", "زون": "Zone", "زون لكل دور": "A zone per floor", "زونات الإنذار": "Alarm zones", "زونات مخصصة": "Custom zones", "سجّل المهندس هذه البنود «لا أعلم». أدخل ما هو موجود فعلاً (0 = غير موجود).": "The engineer marked these items “unknown”. Enter what actually exists (0 = none).", "عدد الأدراج": "Number of stairs", "عدد الأسطوانات": "Number of cylinders", "كل الفندق": "Whole hotel", "كل المخارج النهائية متعطلة": "All final exits are blocked", "كل رابط بند في فحص الإنذار الدوري، وفتح الأبواب المغناطيسية يُضاف تلقائياً.": "Each interface is an item in the periodic alarm inspection; magnetic door release is added automatically.", "لا أعلم": "Unknown", "لا بديل متاح": "No backup available", "لا خزان مياه متاح": "No water tank available", "لا ضغط للرشاشات: المضخات متعطلة": "No sprinkler pressure: pumps impaired", "لا مضخة رئيسية متاحة": "No main pump available", "لا مولد متاح": "No generator available", "لم يُهيأ": "Not set up", "له بديل": "Has a backup", "ما يغذّيه المولد": "What the generator feeds", "متعطل": "Impaired", "من التهيئة": "from setup", "منذ {0}": "for {0}", "نظام موضعي": "Local system", "وحدة أخرى خارج القالب": "Another unit outside the template", "يصل للسطح": "Reaches the roof", "ينفتح بالإنذار؛ إن لم ينفتح فهو مخرج محبوس، ويُضاف بنده لفحص الإنذار تلقائياً.": "Released by the alarm; if it doesn't open, the exit is trapped, and its item is added to the alarm inspection automatically.", "يُضعف": "Weakened", "المخارج النهائية إلى الخارج": "Final exits to outside", "كشافات الطوارئ في كل دور": "Emergency lights on every floor", "لافتات الخروج في كل دور": "Exit signs on every floor", "مراوح ضغط الدرج": "Stair pressurisation fans", "نقاط التجمع": "Assembly points", "الرشاشات (صمام تحكم لكل دور)": "Sprinklers (control valve per floor)", "صناديق الخراطيم في كل دور": "Hose cabinets on every floor", "الطفايات في كل دور": "Extinguishers on every floor", "محطات صمام الإنذار": "Alarm valve stations", "وصلات الدفاع المدني الخارجية": "Fire department connections", "مضخة الجوكي": "Jockey pump", "المضخة الكهربائية الرئيسية": "Main electric pump", "مضخة الديزل الاحتياطية": "Backup diesel pump", "خزان مياه الحريق": "Fire water tank", "صمام الاختبار ومقياس التدفق": "Test valve and flow meter", "مفاتيح التحويل التلقائي ATS": "Automatic transfer switches (ATS)", "خزان وقود رئيسي للمولدات": "Main generator fuel tank", "لوحة الإنذار الرئيسية": "Main fire alarm panel", "اللوحات الفرعية أو المكررة (Repeater)": "Sub or repeater panels", "جهاز الإرسال الآلي للدفاع المدني": "Civil-defense alarm transmitter", "كيميائي رطب": "Wet chemical", "بودرة": "Dry powder", "إرجاع المصاعد للأرضي": "Elevator recall to ground", "إيقاف التكييف المركزي والتهوية": "Central HVAC and ventilation shutdown", "تشغيل مراوح سحب الدخان": "Smoke extraction fans start", "تشغيل مراوح ضغط الدرج": "Stair pressurisation fans start", "فصل غاز المطابخ": "Kitchen gas shut-off", "مضخة الحريق الكهربائية": "Electric fire pump", "المصاعد": "Elevators", "إضاءة الطوارئ والإنذار": "Emergency lighting and alarm", "آلي": "Automatic", "يدوي": "Manual", "آلي ويدوي": "Automatic and manual", "زونات الإنذار: زون لكل دور؟": "Alarm zones: one zone per floor?", "مراوح ضغط الدرج تعمل وتُشغَّل بالإنذار": "Stair pressurisation fans work and start on alarm"};if(typeof DICT!=='undefined')Object.keys(D).forEach(function(k){if(!DICT[k])DICT[k]=D[k]})})();
+// ═════════ «تهيئة النظام» بالقوالب (قرار صاحب المشروع 2 ديسمبر): أعداد قليلة ← وحدات مولّدة وبدائل محسوبة ═════════
+Object.assign(SFX,{
+ CORD:['eg','ff','pu','ge','al'],
+ cd:function(){var d=A.dr;if(!d.sfc){var ho=A.dh()||{};d.sfc=JSON.parse(JSON.stringify(ho.sfc||{}));delete d.sfc.conf}return d.sfc},
+ cs:function(sys){var c=SFX.cd();return c[sys]||(c[sys]={})},
+ cv:function(sys,key,v,re){var s=SFX.cs(sys);s[key]=(v===''||v==='u'||v==null)?null:Number(v);A.dr.sfDirty=1;if(re)render()},
+ conf:function(sys,key){var c=((A.dh()||{}).sfc||{}).conf||{},x=c[sys+'.'+key];return x&&x.con?' <span class="sfconf" title="'+esc(x.by||'')+'">✓ '+T('أكّده المتعهد')+'</span>':''},
+ fRow:function(sys,f){var s=SFX.cs(sys),v=s[f[1]],u=v===null||v===undefined,h='<div class="sfrow"><span class="sfl">'+esc(T(f[2]))+SFX.conf(sys,f[1])+'</span><span class="sfctl">';
+  if(f[3]==='yn')h+=[['1','نعم'],['0','لا'],['u','لا أعلم']].map(function(x){var on=x[0]==='u'?u:(!u&&String(Number(v))===x[0]);return '<button type="button" class="chip'+(on?' on':'')+(x[0]==='u'?' sfu':'')+'" aria-pressed="'+on+'" onclick="SFX.cv(\''+sys+'\',\''+f[1]+'\',\''+x[0]+'\',1)">'+T(x[1])+'</button>'}).join('');
+  else h+='<input class="inp sfnum" type="number" min="0" max="50" inputmode="numeric" value="'+(u?'':esc(v))+'" placeholder="؟" aria-label="'+esc(T(f[2]))+'" oninput="SFX.cv(\''+sys+'\',\''+f[1]+'\',this.value);this.nextSibling.classList.toggle(\'on\',this.value===\'\')"><button type="button" class="chip sfu'+(u?' on':'')+'" onclick="SFX.cv(\''+sys+'\',\''+f[1]+'\',\'u\',1)">'+T('لا أعلم')+'</button>';
+  return h+'</span></div>'},
+ fields:function(sys){return (SFX.meta().fields||[]).filter(function(f){return f[0]===sys}).map(function(f){return SFX.fRow(sys,f)}).join('')},
+ sel:function(F,v,on,ph){return '<select class="inp sfsel" onchange="'+on+'"><option value="">'+esc(T(ph||'—'))+'</option>'+F.map(function(f){return '<option value="'+f.id+'"'+(v===f.id?' selected':'')+'>'+esc(f.label||f.name)+'</option>'}).join('')+'</select>'},
+ towers:function(ho){var t=[];(ho.floors||[]).forEach(function(f){var x=String(f.tower||'');if(x&&t.indexOf(x)<0)t.push(x)});return t.length?t:['']},
+ twFloors:function(ho,tw){return (ho.floors||[]).filter(function(f){return !tw||String(f.tower||'')===tw||!f.tower})},
+ chipsM:function(map,cur,fn){return '<div class="chips">'+Object.keys(map).map(function(k){var on=(cur||[]).indexOf(k)!==-1;return '<button type="button" class="chip'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="'+fn+'(\''+k+'\')">'+esc(T(map[k]))+'</button>'}).join('')+'</div>'},
+ tg:function(sys,key,k){var s=SFX.cs(sys),L=s[key]||(s[key]=[]),i=L.indexOf(k);if(i<0)L.push(k);else L.splice(i,1);A.dr.sfDirty=1;render()},
+ // سبل الهروب: الأدراج لكل برج (من–إلى، والسطح)، والأبواب المغناطيسية
+ stairs:function(ho){var S=SFX.cs('eg').stairs||(SFX.cs('eg').stairs={}),h='';
+  SFX.towers(ho).forEach(function(tw){var L=S[tw]||(S[tw]=[]),F=SFX.twFloors(ho,tw);
+   h+='<div class="sfsub"><div class="sfrow"><b class="sfl">'+(tw?esc(T(twName(tw))):T('المبنى'))+'</b><span class="sfctl"><span class="small muted">'+T('عدد الأدراج')+'</span><button type="button" class="chip" aria-label="'+T('درج أقل')+'" data-tw="'+esc(tw)+'" onclick="SFX.stN(this.dataset.tw,-1)">−</button><b style="min-width:18px;text-align:center">'+L.length+'</b><button type="button" class="chip" aria-label="'+T('درج آخر')+'" data-tw="'+esc(tw)+'" onclick="SFX.stN(this.dataset.tw,1)">+</button></span></div>';
+   L.forEach(function(st,i){var a='SFX.stSet(this.dataset.tw,'+i;
+    h+='<div class="sfline"><span class="small muted">'+T('درج')+'</span><input class="inp sfnum" value="'+esc(st.n||'')+'" aria-label="'+T('اسم الدرج')+'" data-tw="'+esc(tw)+'" oninput="'+a+',\'n\',this.value)"><span class="small muted">'+T('من')+'</span><span data-tw="'+esc(tw)+'" style="display:contents">'+SFX.sel(F,st.from,'SFX.stSet(this.parentNode.dataset.tw,'+i+',\'from\',this.value)','أول دور')+'</span><span class="small muted">'+T('إلى')+'</span><span data-tw="'+esc(tw)+'" style="display:contents">'+SFX.sel(F,st.to,'SFX.stSet(this.parentNode.dataset.tw,'+i+',\'to\',this.value)','آخر دور')+'</span><button type="button" class="chip'+(st.roof?' on':'')+'" aria-pressed="'+!!st.roof+'" data-tw="'+esc(tw)+'" onclick="'+a+',\'roof\','+(st.roof?0:1)+',1)">'+T('يصل للسطح')+'</button></div>'});
+   h+='</div>'});
+  return h},
+ stN:function(tw,d){var S=SFX.cs('eg').stairs,L=S[tw]||(S[tw]=[]);if(d>0&&L.length<12)L.push({n:String.fromCharCode(65+L.length),from:'',to:'',roof:0});else if(d<0)L.pop();A.dr.sfDirty=1;render()},
+ stSet:function(tw,i,k,v,re){SFX.cs('eg').stairs[tw][i][k]=v;A.dr.sfDirty=1;if(re)render()},
+ // صفوف بمكان (الأبواب المغناطيسية، الإطفاء الموضعي): الدور + المكان (مرفق أو نص)
+ rows:function(sys,key){var s=SFX.cs(sys);return s[key]||(s[key]=[])},
+ rAdd:function(sys,key,o){SFX.rows(sys,key).push(o);A.dr.sfDirty=1;render()},
+ rDel:function(sys,key,i){SFX.rows(sys,key).splice(i,1);A.dr.sfDirty=1;render()},
+ rSet:function(sys,key,i,k,v,re){SFX.rows(sys,key)[i][k]=v;A.dr.sfDirty=1;if(re)render()},
+ place:function(ho,sys,key,i,r){var fl=(ho.floors||[]).filter(function(f){return f.id===r.floor})[0],dl='sfdl'+sys+i;
+  return SFX.sel(ho.floors||[],r.floor,'SFX.rSet(\''+sys+'\',\''+key+'\','+i+',\'floor\',this.value,1)','الدور')+'<input class="inp sfplace" list="'+dl+'" value="'+esc(r.place||'')+'" placeholder="'+T('المكان: اختر مرفقاً أو اكتب')+'" oninput="SFX.rSet(\''+sys+'\',\''+key+'\','+i+',\'place\',this.value)"><datalist id="'+dl+'">'+(fl?fl.facilities:[]).map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist>'},
+ mags:function(ho){var L=SFX.rows('eg','mag'),h='<div class="sfsub"><b class="sfl">'+T('الأبواب المغناطيسية')+'</b><p class="small muted" style="margin:2px 0 6px">'+T('ينفتح بالإنذار؛ إن لم ينفتح فهو مخرج محبوس، ويُضاف بنده لفحص الإنذار تلقائياً.')+'</p>';
+  L.forEach(function(r,i){h+='<div class="sfline">'+SFX.place(ho,'eg','mag',i,r)+'<button type="button" class="btn btn-o sm" aria-label="'+T('حذف')+'" onclick="SFX.rDel(\'eg\',\'mag\','+i+')">×</button></div>'});
+  return h+'<button type="button" class="btn btn-o sm" onclick="SFX.rAdd(\'eg\',\'mag\',{floor:\'\',place:\'\'})">+ '+T('باب مغناطيسي')+'</button></div>'},
+ locals:function(ho){var L=SFX.rows('ff','local'),m=SFX.meta(),h='<div class="sfsub"><b class="sfl">'+T('أنظمة إطفاء موضعية')+'</b><p class="small muted" style="margin:2px 0 6px">'+T('المطابخ (كيميائي رطب)، غرف المولد والكهرباء (CO2)، الخوادم (FM200)… لكل نظام سطر.')+'</p>';
+  L.forEach(function(r,i){var o=function(map,k,cur){return '<select class="inp sfsel" onchange="SFX.rSet(\'ff\',\'local\','+i+',\''+k+'\',this.value)">'+Object.keys(map).map(function(x){return '<option value="'+x+'"'+(cur===x?' selected':'')+'>'+esc(T(map[x]))+'</option>'}).join('')+'</select>'};
+   h+='<div class="sfline">'+o(m.local||{},'kind',r.kind)+SFX.place(ho,'ff','local',i,r)+'<input class="inp sfnum" type="number" min="0" value="'+esc(r.cyl==null?'':r.cyl)+'" placeholder="'+T('أسطوانات')+'" aria-label="'+T('عدد الأسطوانات')+'" oninput="SFX.rSet(\'ff\',\'local\','+i+',\'cyl\',this.value)">'+o(m.modes||{},'mode',r.mode||'both')+'<button type="button" class="btn btn-o sm" aria-label="'+T('حذف')+'" onclick="SFX.rDel(\'ff\',\'local\','+i+')">×</button></div>'});
+  return h+'<button type="button" class="btn btn-o sm" onclick="SFX.rAdd(\'ff\',\'local\',{kind:\'wet\',floor:\'\',place:\'\',cyl:null,mode:\'both\'})">+ '+T('نظام موضعي')+'</button></div>'},
+ // الإنذار: الزونات (لكل دور · مخصصة · بلا زونات · لا أعلم) والروابط
+ zones:function(ho){var al=SFX.cs('al'),z=al.zones,k=z==null?'u':Array.isArray(z)?'c':z,h='<div class="sfsub"><b class="sfl">'+T('زونات الإنذار')+'</b><div class="chips" style="margin-top:6px">'+[['floor','زون لكل دور'],['c','زونات مخصصة'],['none','بلا زونات'],['u','لا أعلم']].map(function(x){return '<button type="button" class="chip'+(k===x[0]?' on':'')+'" onclick="SFX.zMode(\''+x[0]+'\')">'+T(x[1])+'</button>'}).join('')+'</div>';
+  if(k==='c'){z.forEach(function(r,i){h+='<div class="sfzone"><div class="sfline"><span class="small muted">'+T('زون')+'</span><input class="inp sfnum" value="'+esc(r.n||'')+'" oninput="SFX.cs(\'al\').zones['+i+'].n=this.value;A.dr.sfDirty=1"><button type="button" class="btn btn-o sm" onclick="SFX.cs(\'al\').zones.splice('+i+',1);render()">×</button></div><div class="chips">'+(ho.floors||[]).map(function(f){var on=(r.floors||[]).indexOf(f.id)!==-1;return '<button type="button" class="chip sm'+(on?' on':'')+'" onclick="SFX.zFl('+i+',\''+f.id+'\')">'+esc(f.label||f.name)+'</button>'}).join('')+'</div></div>'});
+   h+='<button type="button" class="btn btn-o sm" onclick="SFX.cs(\'al\').zones.push({n:String(SFX.cs(\'al\').zones.length+1),floors:[]});render()">+ '+T('زون')+'</button>'}
+  return h+'</div>'},
+ zMode:function(k){SFX.cs('al').zones=k==='u'?null:k==='c'?(Array.isArray(SFX.cs('al').zones)?SFX.cs('al').zones:[]):k;A.dr.sfDirty=1;render()},
+ zFl:function(i,id){var r=SFX.cs('al').zones[i],L=r.floors||(r.floors=[]),j=L.indexOf(id);if(j<0)L.push(id);else L.splice(j,1);A.dr.sfDirty=1;render()},
+ sysBody:function(ho,k){var m=SFX.meta(),h=SFX.fields(k);
+  if(k==='eg')h=SFX.stairs(ho)+h+SFX.mags(ho);
+  if(k==='ff')h+=SFX.locals(ho);
+  if(k==='ge')h+='<div class="sfsub"><b class="sfl">'+T('ما يغذّيه المولد')+'</b>'+SFX.chipsM(m.feeds||{},SFX.cs('ge').feeds,'SFX.tg.bind(null,\'ge\',\'feeds\')')+'<p class="small muted" style="margin:4px 0 0">'+T('إن كان يغذي المضخة الكهربائية وهي الوحيدة بلا ديزل، فتعطّل المولد يُظهر المضخات متعطلة.')+'</p></div>';
+  if(k==='al')h+=SFX.zones(ho)+'<div class="sfsub"><b class="sfl">'+T('روابط الإنذار')+'</b>'+SFX.chipsM(m.links||{},SFX.cs('al').links,'SFX.tg.bind(null,\'al\',\'links\')')+'<p class="small muted" style="margin:4px 0 0">'+T('كل رابط بند في فحص الإنذار الدوري، وفتح الأبواب المغناطيسية يُضاف تلقائياً.')+'</p></div>';
+  return h},
+ unk:function(k){var s=(SFX.cd()[k])||{},n=0;(SFX.meta().fields||[]).forEach(function(f){if(f[0]===k&&(s[f[1]]===null||s[f[1]]===undefined))n++});if(k==='al'&&s.zones==null)n++;return n},
+ cfgView:function(ho){var c=SFX.cd(),S=SFX.sysL(),U=ho.sfu||[],h='<div class="card stack" style="gap:10px;border-color:var(--gold)"><div><h3 style="font-size:17px">'+T('تهيئة الأنظمة')+'</h3><p class="small muted" style="margin:4px 0 0">'+T('أدخل ما في الفندق من كل نظام بالأعداد، ويولّد النظام الوحدات بأسمائها وأدوارها، ويحسب البدائل: تعطّل بند له بديل «يُضعف» النظام، وتعطّل آخر بديل «يعطّله». «لا أعلم» يؤكده المتعهد في أول زيارة.')+'</p></div>';
+  SFX.CORD.forEach(function(k){var s=S.filter(function(x){return x.k===k})[0]||{},on=SFX.cx===k,has=!!c[k],nU=U.filter(function(u){return u.sys===k&&u.auto}).length,uk=has?SFX.unk(k):0;
+   h+='<div class="sfacc'+(on?' on':'')+'"><button type="button" class="sfacc-h" aria-expanded="'+on+'" onclick="SFX.cx=SFX.cx===\''+k+'\'?\'\':\''+k+'\';render()"><i aria-hidden="true">'+SFX.ICO[k]+'</i><b>'+esc(T(s.ar||''))+'</b><span class="small muted">'+(has?F('{0} وحدة',nU)+(uk?' · <span class="sfuk">'+F('{0} لا أعلم',uk)+'</span>':''):T('لم يُهيأ'))+'</span><span class="sfchev" aria-hidden="true">'+(on?'▴':'▾')+'</span></button>';
+   if(on)h+='<div class="sfacc-b">'+SFX.sysBody(ho,k)+'</div>';h+='</div>'});
+  h+='<div class="sfsave">'+(A.dr.sfDirty?'<span class="small" style="color:var(--goldD);font-weight:700">'+T('تغييرات غير معتمدة')+'</span>':'')+'<button class="btn btn-p" onclick="SFX.cSave()">'+T('اعتماد التكوين')+'</button></div></div>';
+  return h},
+ cSave:function(){var c=SFX.cd();A.drun('apiAdmSafetyCfg',A.dr.hid,c).then(function(r){A.dr.sfc=null;A.dr.sfDirty=0;toast(F('اعتُمد التكوين: أُضيفت {0} وحدة · بقيت {1} · أُزيلت {2}',r.added||0,r.kept||0,r.removed||0));render()})},
+ // الوحدات المولّدة مطوية لكل نظام، والوحدات اليدوية بأزرارها
+ uList:function(ho,s,L){var op=SFX.ux===s.k,h='<div class="card stack" style="gap:6px"><button type="button" class="sfacc-h" style="padding:0" aria-expanded="'+op+'" onclick="SFX.ux=SFX.ux===\''+s.k+'\'?\'\':\''+s.k+'\';render()"><i aria-hidden="true">'+SFX.ICO[s.k]+'</i><b>'+esc(T(s.ar))+'</b><span class="small muted">'+F('{0} وحدة',L.length)+' · '+F('المستوى {0}',s.tier)+' · '+F('{0} بنداً للفحص',((ho.sfit||{})[s.k]||(SFX.meta().items[s.k]||[])).length)+'</span><span class="sfchev" aria-hidden="true">'+(op?'▴':'▾')+'</span></button>';
+  if(!op)return h+'</div>';
+  if(!L.length)h+='<p class="small muted" style="margin:0">'+T('لا وحدات بعد.')+'</p>';
+  L.forEach(function(u){h+='<div class="row" style="border-top:1px solid var(--mist);padding-top:6px;gap:8px"><span style="min-width:0"><b data-nt="1">'+esc(u.name)+'</b> '+(u.crit==='down'&&!u.grp?'<span class="sfcrit dn">'+T('تعطّله يعطّل النظام')+'</span>':u.grp?'<span class="sfcrit gp">'+T('له بديل')+'</span>':'<span class="sfcrit wk">'+T('تعطّله يُضعف')+'</span>')+'<br><span class="small muted">'+(u.floors.length?u.floors.map(function(id){return esc(SFX.flName(ho,id))}).join('، '):T('كل الفندق'))+(u.tier!==s.tier?' · '+F('المستوى {0}',u.tier):'')+(u.auto?' · '+T('من التهيئة'):'')+'</span></span>'+(u.auto?'':'<span style="display:flex;gap:6px;flex:none"><button class="btn btn-o sm" onclick="SFX.aEdit(\''+u.id+'\')">'+T('تعديل')+'</button><button class="btn btn-o sm" data-n="'+esc(u.name)+'" onclick="SFX.aDel(\''+u.id+'\',this.dataset.n)">'+T('حذف')+'</button></span>')+'</div>'});
+  return h+'</div>'}
+});
+// تبويب «أنظمة السلامة»: التهيئة أولاً، ثم الوحدات مطوية، ثم «+ وحدة أخرى» يدوياً، ثم تيليجرام
+SFX.aView=function(){var ho=A.dh();if(!ho)return '';var U=ho.sfu||[],S=SFX.sysL(),h='';
+ h+='<div class="nums" style="grid-template-columns:repeat(5,minmax(0,1fr))">'+S.map(function(s){return '<div><b>'+U.filter(function(u){return u.sys===s.k}).length+'</b><span>'+SFX.ICO[s.k]+' '+esc(T(s.ar))+'</span></div>'}).join('')+'</div>';
+ h+=SFX.cfgView(ho);
+ h+='<h3 style="font-size:16px;margin:4px 0 0">'+T('الوحدات')+'</h3>';
+ S.forEach(function(s){h+=SFX.uList(ho,s,U.filter(function(u){return u.sys===s.k}))});
+ if(!A.dr.sfOpen)h+='<button class="btn btn-o" style="align-self:flex-start" onclick="A.dr.sfu=null;A.dr.sfOpen=1;render()">+ '+T('وحدة أخرى خارج القالب')+'</button>';
+ else{var u=SFX.aDraft(),st=(S.filter(function(s){return s.k===u.sys})[0]||{}).tier;
+  h+='<div class="card stack" style="gap:12px;border-color:var(--gold)"><b>'+T(u.id?'تعديل وحدة':'وحدة جديدة')+'</b>'+SFX.sysCards(u.sys,'SFX.aSet.bind(null,\'sys\')');
+  h+='<div><label class="lbl" for="sfn">'+T('اسم الوحدة')+'</label><input id="sfn" class="inp" value="'+esc(u.name)+'" placeholder="'+T('مثل: لوحة الإنذار الرئيسية · زون 3 · مضخة الديزل · كشافات الطوارئ')+'" oninput="SFX.aDraft().name=this.value"></div>'+SFX.aFloors(ho);
+  h+='<div><span class="lbl">'+T('مستوى الأهمية')+' <span class="small muted">'+F('الافتراضي مستوى النظام ({0})',st)+'</span></span><div class="chips">'+[['',T('مستوى النظام')],['1','1'],['2','2'],['3','3']].map(function(x){return '<button type="button" class="chip'+(String(u.tier||'')===x[0]?' on':'')+'" onclick="SFX.aSet(\'tier\',\''+x[0]+'\')">'+x[1]+'</button>'}).join('')+'</div></div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p sm" onclick="SFX.aSave()">'+T('حفظ')+'</button>'+(!u.id?'<button class="btn btn-o sm"'+(u.floors.length>1?'':' disabled')+' onclick="SFX.aSave(1)">⧉ '+T('وحدة لكل دور مختار')+'</button>':'')+'<button class="btn btn-o sm" onclick="A.dr.sfu=null;A.dr.sfOpen=0;render()">'+T('إلغاء')+'</button></div></div>'}
+ return '<div class="stack">'+h+SFX.tgCard(ho)+'</div>'};
+// «كل الفندق» بدل «كل المبنى» في اختيار الأدوار (خط IBM Plex يرسم «نى» قريبة من «ق»)
+(function(){var af=SFX.aFloors;SFX.aFloors=function(ho){return af(ho).replace('>'+T('كل المبنى')+'<','>'+T('كل الفندق')+'<')}})();
+SFX.aSave=function(copy){var u=SFX.aDraft(),nm=($('#sfn')||{}).value||u.name;u.name=nm;
+ A.drun('apiAdmSafetyUnit',A.dr.hid,{id:copy?'':u.id,sys:u.sys,name:nm,floors:u.floors,tier:u.tier,copy:copy?1:0}).then(function(r){toast(copy?F('أُضيفت {0} وحدة.',r.n||(r.result&&r.result.n)||0):T('حُفظت الوحدة.'));A.dr.sfu=null;A.dr.sfOpen=0;render()})};
+
+// ═════════ البدائل وحالة النظام: «يتعطل» حين يتعطل آخر بديل، و«يُضعف» ما دون ذلك ═════════
+SFX.grpLbl=function(h,g){var m=/^eg-f-(.+)$/.exec(g);if(m){var f=(h.floors||[]).filter(function(x){return x.id===m[1]})[0];return F('{0}: لا درج متاح',f?(f.label||f.name):'')}
+ return T({'eg-exit':'كل المخارج النهائية متعطلة','pu-main':'لا مضخة رئيسية متاحة','pu-tank':'لا خزان مياه متاح','ge':'لا مولد متاح'}[g]||'لا بديل متاح')};
+SFX.imp=function(h,O){var U=h.sfu||[],res={},uDn={},uOp={},G={};
+ SFX.sysL().forEach(function(s){res[s.k]={red:[],amb:[],open:0}});
+ O.forEach(function(o){var r=res[o.sys];if(!r)return;r.open++;var dn=!!(o.down_from&&!o.down_to),nm=String(o.equip||'').split('، ').filter(String),us=U.filter(function(u){return u.sys===o.sys&&nm.indexOf(u.name)!==-1});
+  if(!dn)return;if(!us.length){r.red.push({o:o,t:T('النظام متوقف')});return}
+  us.forEach(function(u){uDn[u.id]=o})});
+ U.forEach(function(u){var o=uDn[u.id];
+  if(u.grp){var g=G[u.sys+'|'+u.grp]||(G[u.sys+'|'+u.grp]={sys:u.sys,grp:u.grp,alts:{}}),a=g.alts[u.alt]||(g.alts[u.alt]={});if(o&&!a.o){a.o=o;a.u=u}}
+  else if(o)(u.crit==='down'?res[u.sys].red:res[u.sys].amb).push({o:o,t:u.name});});
+ Object.keys(G).forEach(function(k){var g=G[k],A2=Object.keys(g.alts),dn=A2.filter(function(a){return g.alts[a].o});if(!dn.length)return;
+  if(dn.length===A2.length)res[g.sys].red.push({o:g.alts[dn[0]].o,t:SFX.grpLbl(h,g.grp)});
+  else dn.forEach(function(a){res[g.sys].amb.push({o:g.alts[a].o,t:g.alts[a].u.name+' · '+T('البديل يعمل')})})});
+ if(res.ge.red.length&&h.sfx&&h.sfx.ge2pu)res.pu.red.push({t:T('المولد يغذي المضخة الوحيدة وهو متعطل')});
+ if(res.pu.red.length)res.ff.red.push({t:T('لا ضغط للرشاشات: المضخات متعطلة')});
+ Object.keys(res).forEach(function(k){var r=res[k];r.st=r.red.length?'down':(r.amb.length||r.open)?'open':'ok'});
+ return res};
+SFX.isRed=function(o){var h=((W.b&&W.b.hotels)||[]).filter(function(x){return x.id===o.hotel_id})[0];if(!h)return SFX.tier(o)===1;
+ var O=(W.b.orders||[]).filter(function(x){return x.hotel_id===h.id&&x.type==='sf'&&['closed','rejected'].indexOf(x.status)===-1&&x.kind!=='periodic'});
+ var r=SFX.imp(h,O)[o.sys];return !!r&&r.red.some(function(x){return x.o&&x.o.id===o.id})};
+SFX.bld=function(h){var O=((W.b&&W.b.orders)||[]).filter(function(o){return o.hotel_id===h.id&&o.type==='sf'&&['closed','rejected'].indexOf(o.status)===-1&&o.kind!=='periodic'});
+ if(!((h.cons||{}).sf)&&!O.length&&!(h.sfu||[]).length)return '';
+ var I=SFX.imp(h,O),cards=SFX.sysL().map(function(s){var r=I[s.k],lbl=r.st==='down'?T('متعطل'):r.st==='open'?(r.amb.length?T('يُضعف'):F('{0} بلاغ مفتوح',r.open)):T('سليم');
+  return '<button class="sfb '+r.st+(SFX.bx===s.k?' on':'')+'" aria-pressed="'+(SFX.bx===s.k)+'" onclick="SFX.bx=SFX.bx===\''+s.k+'\'?\'\':\''+s.k+'\';render()"><i aria-hidden="true">'+SFX.ICO[s.k]+'</i><b>'+esc(T(s.ar))+'</b><span>'+lbl+'</span></button>'}).join('');
+ var x='<h3 class="bld-h">'+T('السلامة')+'</h3><div class="sfbld">'+cards+'</div>';
+ if(SFX.bx){var r=I[SFX.bx],L=O.filter(function(o){return o.sys===SFX.bx}),rs=r.red.map(function(z){return '<p class="sfwhy dn">🔴 '+esc(z.t)+(z.o&&z.o.down_from?' · '+F('منذ {0}',dur(mins(z.o.down_from,Date.now()))):'')+'</p>'}).join('')+r.amb.filter(function(z){return z.t}).map(function(z){return '<p class="sfwhy">🟡 '+esc(z.t)+'</p>'}).join('');
+  x+='<div class="card stack" style="gap:6px">'+rs+(L.length?L.map(function(o){return '<button class="opt" style="text-align:start" onclick="BLD.go(\''+o.id+'\')"><b>'+SFX.badge(o.sev)+' '+esc(o.title)+'</b><span>'+esc(o.loc)+' · <span dir="ltr">'+esc(o.id)+'</span> · '+STLBL[o.status]+(o.down_from&&!o.down_to?' · '+F('خارج الخدمة منذ {0}',dur(mins(o.down_from,Date.now()))):'')+'</span></button>'}).join(''):(rs?'':'<p class="small muted" style="margin:0">'+T('لا بلاغات مفتوحة على هذا النظام.')+'</p>'))+'</div>'}
+ return x};
+
+// ═════════ المتعهد: بنود الفحص حسب تكوين الفندق، والمسح الأولي لـ «لا أعلم» ═════════
+(function(){var p0=C.pmItems;C.pmItems=function(u){if(C.b&&C.b.me&&C.b.me.type==='sf'){var ho=SFX.conHotel();if(ho.sfit&&ho.sfit[u])return ho.sfit[u]}return p0(u)}})();
+SFX.askHotels=function(){var b=C.b;if(!b||!b.me||b.me.type!=='sf')return [];return (b.hotels||[]).filter(function(h){return (h.sfask||[]).length&&(b.web||h.id===(b.hotel||{}).id)})};
+SFX.askCard=function(){var L=SFX.askHotels();if(!L.length)return '';var st=C.ska||{},h='';
+ L.forEach(function(ho){var op=st.hid===ho.id,a=(op&&st.ans)||{};
+  h+='<div class="card stack" style="gap:10px;border-color:var(--gold);background:var(--sand)"><button type="button" class="sfacc-h" style="padding:0" aria-expanded="'+op+'" onclick="C.ska=C.ska&&C.ska.hid===\''+ho.id+'\'?null:{hid:\''+ho.id+'\',ans:{}};render()"><i aria-hidden="true">🧭</i><b>'+T('أكّد تكوين أنظمة السلامة')+'</b><span class="small muted">'+F('{0} بنود بانتظار تأكيدك',ho.sfask.length)+(L.length>1||C.b.web?' · '+esc(ho.name):'')+'</span><span class="sfchev" aria-hidden="true">'+(op?'▴':'▾')+'</span></button>';
+  if(op){h+='<p class="small muted" style="margin:0">'+T('سجّل المهندس هذه البنود «لا أعلم». أدخل ما هو موجود فعلاً (0 = غير موجود).')+'</p>';
+   ho.sfask.forEach(function(q){var v=a[q.k];h+='<div class="sfrow"><span class="sfl">'+SFX.ICO[q.sys]+' '+esc(T(q.l))+'</span><span class="sfctl">'+(q.t==='yn'?[['1','نعم'],['0','لا']].map(function(x){return '<button type="button" class="chip'+(String(v)===x[0]?' on':'')+'" data-k="'+esc(q.k)+'" onclick="C.ska.ans[this.dataset.k]=\''+x[0]+'\';render()">'+T(x[1])+'</button>'}).join(''):'<input class="inp sfnum" type="number" min="0" inputmode="numeric" value="'+esc(v==null?'':v)+'" data-k="'+esc(q.k)+'" oninput="C.ska.ans[this.dataset.k]=this.value">')+'</span></div>'});
+   h+='<div><label class="lbl" for="skby">'+T('اسمك')+'</label><input id="skby" class="inp" value="'+esc(st.by||'')+'" oninput="C.ska.by=this.value"></div><button class="btn btn-p" onclick="SFX.askSend()">'+T('إرسال التأكيد')+'</button>'}
+  h+='</div>'});
+ return h};
+SFX.askSend=function(){var st=C.ska;if(!st)return;if(!String(st.by||'').trim()){toast(T('اكتب اسمك.'),'err');return}
+ call('apiConAct',S.tok,'sfcfg',null,{hotel_id:st.hid,ans:st.ans,by:st.by}).then(function(r){C.ska=null;C.b=r.boot;toast(r.result.msg);render()})};
+(function(){var hv=C.homeView;C.homeView=function(){var x=hv(),k=SFX.askCard();if(!k)return x;var i=x.indexOf('</p>');return i<0?k+x:x.slice(0,i+4)+k+x.slice(i+4)}})();
+
+// تقرير الفحص الدوري للسلامة: الأنظمة بأسمائها والبنود بأسماء ذلك الفندق (المحفوظة مع التقرير)
+(function(){var p0=W.pmHtml;W.pmHtml=function(r){var us=r.units||[];if(!us.length||!us.every(function(u){return SFX.ICO[u]}))return p0(r);
+ var h='<div style="margin-top:10px"><p class="small" style="margin:0 0 6px;font-weight:700;color:var(--goldD)">'+T('فحص واختبار دوري')+' · '+dmy(r.at)+' '+hm(r.at)+(r.techs?' · '+esc(r.techs):'')+'</p>';
+ us.forEach(function(u){var g=String((r.grid||{})[u]||''),IT=(r.items||{})[u]||(SFX.meta().items||{})[u]||[],bad=[],na=0,ok=0;g.split('').forEach(function(c,i){if(c==='o')bad.push(i);else if(c==='n')na++;else ok++});var wk=(r.working||{})[u];
+  h+='<div style="border:1px solid '+(bad.length||wk==='لا'?'var(--st-inf,#B4483A)':'var(--bd)')+';border-radius:12px;padding:10px 12px;margin-bottom:8px"><div class="row" style="flex-wrap:wrap"><b>'+SFX.ICO[u]+' '+esc(T(SFX.name(u)))+'</b><span class="pill '+(wk==='لا'?'st-late':'st-closed')+'">'+T(wk==='لا'?'متوقف':'يعمل')+'</span></div><p class="small" style="margin:4px 0 0"><b style="color:var(--green)">'+F('{0} سليم',ok)+'</b> · <b style="color:var(--redD)">'+F('{0} يحتاج صيانة',bad.length)+'</b> · <span class="muted">'+F('{0} لا ينطبق',na)+'</span></p>'+(bad.length?'<p class="small" style="margin:4px 0 0;color:var(--redD)">'+bad.map(function(i){return (i+1)+'. <span data-nt="1">'+esc(T(IT[i]||''))+'</span>'}).join(' · ')+'</p>':'')+'</div>'});
+ [['replaced','القطع المستبدلة'],['toreplace','بنود تحتاج استبدالاً أو إعادة صيانة'],['others','أخرى']].forEach(function(k){if(r[k[0]])h+='<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--mist);font-size:14px"><span class="muted" style="width:150px;flex:none">'+T(k[1])+'</span><b style="font-weight:600">'+esc(r[k[0]])+'</b></div>'});
+ return h+'</div>'}})();
 render();
 </script>
 <style>
@@ -177,4 +317,29 @@ render();
 .sfb.down{background:var(--st-inf,#B4483A);border-color:var(--st-inf,#B4483A);color:#fff}.sfb.down b,.sfb.down span{color:#fff}
 .sfb.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 45%,transparent)}
 .sfhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.sfrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--mist)}
+.sfl{font-size:14px;font-weight:600;min-width:0}
+.sfctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sfctl .chip,.sfline .chip{min-height:36px}
+.inp.sfnum{width:76px;min-height:38px;padding:6px 8px;text-align:center}
+.inp.sfsel{width:auto;max-width:200px;min-height:38px;padding:6px 8px}
+.inp.sfplace{flex:1 1 160px;min-height:38px;padding:6px 10px}
+.sfline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0}
+.sfsub{padding:10px 12px;border:1px dashed var(--bd);border-radius:12px;margin:8px 0;background:var(--card)}
+.sfzone{border-top:1px solid var(--mist);padding:6px 0}
+.chip.sfu.on{background:var(--tan);border-color:var(--gold);color:var(--goldD)}
+.sfacc{border:1.5px solid var(--bd);border-radius:12px;background:var(--card)}
+.sfacc.on{border-color:var(--gold)}
+.sfacc-h{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:0;background:none;color:var(--navy);font:inherit;text-align:start;cursor:pointer;min-height:48px}
+.sfacc-h i{font-style:normal;font-size:20px}.sfacc-h b{font-size:15px}.sfacc-h .small{flex:1}
+.sfchev{color:var(--muted)}
+.sfacc-b{padding:0 14px 12px}
+.sfuk{color:var(--goldD);font-weight:700}
+.sfconf{font-size:11px;font-weight:700;color:var(--green);background:color-mix(in srgb,var(--green) 12%,var(--card));padding:1px 7px;border-radius:999px}
+.sfsave{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--card);padding-top:8px}
+.sfcrit{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;vertical-align:middle}
+.sfcrit.dn{background:color-mix(in srgb,var(--st-inf,#B4483A) 14%,var(--card));color:var(--st-inf,#B4483A)}
+.sfcrit.gp{background:var(--tan);color:var(--goldD)}
+.sfcrit.wk{background:var(--mist);color:var(--ink2)}
+.sfwhy{margin:0;font-size:14px;font-weight:600}.sfwhy.dn{color:var(--st-inf,#B4483A)}
 </style>

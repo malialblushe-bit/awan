@@ -989,7 +989,7 @@ var W={tab:'ops',q:'decision',sel:null,f:{},
   O.filter(W.late).forEach(function(o){it.push(['#8E3A2E','متأخر عن زمن الاستجابة',o,'late'])});
   O.filter(function(o){return o.tg&&!o.claimed_by&&o.status==='assigned'&&Date.now()-o.created>10*60000&&!W.late(o)}).forEach(function(o){it.push(['#8E3A2E','لم يستلمه أحد في تيليجرام',o,'open'])});
   // السلامة: وحدة من المستوى الأول (الإنذار والمضخات) خارج الخدمة أكثر من 4 ساعات
-  if(typeof SFX!=='undefined')O.filter(function(o){return o.type==='sf'&&o.down_from&&!o.down_to&&['closed','rejected'].indexOf(o.status)===-1&&Date.now()-o.down_from>4*36e5&&SFX.tier(o)===1}).forEach(function(o){it.push(['#8E3A2E',F('نظام حرج خارج الخدمة منذ {0}',dur(mins(o.down_from,Date.now()))),o,'open'])});
+  if(typeof SFX!=='undefined')O.filter(function(o){return o.type==='sf'&&o.down_from&&!o.down_to&&['closed','rejected'].indexOf(o.status)===-1&&Date.now()-o.down_from>4*36e5&&(SFX.isRed?SFX.isRed(o):SFX.tier(o)===1)}).forEach(function(o){it.push(['#8E3A2E',F('نظام حرج خارج الخدمة منذ {0}',dur(mins(o.down_from,Date.now()))),o,'open'])});
   O.filter(function(o){return o.status==='quote'&&!o.rfq}).forEach(function(o){it.push(['var(--goldD)','راجع التشخيص وأرسل طلب عرض السعر',o,'quote'])});
   O.filter(function(o){return o.status==='quote'&&o.rfq&&Date.now()-o.rfq>3*864e5}).forEach(function(o){it.push(['#8E3A2E','عرض السعر متأخر أكثر من 3 أيام',o,'quote'])});
   O.filter(function(o){return o.status==='decision'}).forEach(function(o){it.push(['var(--goldD)','ينتظر قرارك'+(o.submitted?' منذ '+dur(mins(o.submitted,Date.now())):''),o,'decision'])});

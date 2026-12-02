@@ -309,7 +309,7 @@ function conBoot_raw(s) {
           // الخدمة بلا سعر في العقد = غير مشمولة، فلا تظهر للفني (بلاغ 29 نوفمبر)
           hotels[hid].cons = { ac: { services: svcOf_(c).filter(function (x) { return !anyP || pk[svcNorm_(x.ar)] || x.ar === REPL_.comp || x.ar === REPL_.unit; }) } }; }
         // السلامة: وحدات الفندق وخطة الفحص الدوري لكل نظام
-        if (c.type === 'sf') { hotels[hid].sfu = Safety.units(hid); hotels[hid].sfpm = Safety.pmPlan(c); }
+        if (c.type === 'sf') { var sfm = Safety.hotelMeta(hid); hotels[hid].sfu = Safety.units(hid); hotels[hid].sfpm = Safety.pmPlan(c); hotels[hid].sfit = sfm.items; hotels[hid].sfask = sfm.asks; }
       }
     });
   });
@@ -375,7 +375,7 @@ function apiConAct(token, action, woId, d) { BOOT_LITE_ = true;
   var s = Auth.need(token, ['contractor']);
   d = d || {};
   if (s.web) {
-    if (action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
+    if (action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod' && action !== 'sfcfg') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
   }
   // حفظ الملفات في Drive قبل القفل
   d.photos = savePhotos_(d.photos, woId || 'NEW');
@@ -392,6 +392,13 @@ function apiConAct(token, action, woId, d) { BOOT_LITE_ = true;
       var arr = Orders.arrive(s.id, s.hotel_id, Array.isArray(d.ids) ? d.ids : null);
       Kpi.touch(arr); Tg.refresh(arr);
       return { result: { ids: arr, msg: 'سُجّل وصولك' } };
+    }
+    if (action === 'sfcfg') {
+      // المسح الأولي: المتعهد يؤكد ما كان «لا أعلم» في تهيئة أنظمة السلامة
+      var conS = Db.get('Contractors', s.id), hidS = s.web ? d.hotel_id : s.hotel_id;
+      if (!conS || conS.type !== 'sf' || !Orders.activeContract(hidS, 'sf', s.id)) throw new Error('لا يوجد عقد سلامة ساري لك في هذا الفندق.');
+      var rS = Safety.answer(hidS, d.ans || {}, (d.by ? String(d.by).trim() + ' · ' : '') + conS.name);
+      return { result: { msg: 'سُجّل التأكيد (' + rS.n + ' بنود)، وتصل للمهندس' } };
     }
     if (action === 'paccept') { Orders.pjAccept(s, woId, false); return { result: { msg: 'سُجّل استلامك لأمر العمل' } }; }
     if (action === 'pmod') { Orders.pjModReq(s, woId, d.note); return { result: { msg: 'أُرسل طلب التعديل للمهندس' } }; }
@@ -454,7 +461,7 @@ function engBoot_raw(s) {
         if (c) cons[t] = { name: (R.cons[c.con_id] || {}).name || '', resp: Number(c.resp_normal) || null, urgent: Number(c.resp_urgent) || null, prices: pricesOf_(c), services: t === 'ac' ? svcOf_(c) : [], pm: t === 'el' ? (Number(c.pm_per_month) || 0) : 0,
           sev: t === 'sf' ? { cr: Safety.respTarget(c, 'cr'), md: Safety.respTarget(c, 'md'), mn: Safety.respTarget(c, 'mn') } : undefined, sfpm: t === 'sf' ? Safety.pmPlan(c) : undefined };
       });
-      return { id: id, name: h.name, brand: h.brand || 'nawazi', kind: siteKind_(h), floors: floorsOf_(id), elevators: elevatorsOf_(id), sfu: cons.sf ? Safety.units(id) : [], cons: cons };
+      return { id: id, name: h.name, brand: h.brand || 'nawazi', kind: siteKind_(h), floors: floorsOf_(id), elevators: elevatorsOf_(id), sfu: cons.sf ? Safety.units(id) : [], sfx: cons.sf ? { ge2pu: Safety.hotelMeta(id).ge2pu } : undefined, cons: cons };
     }),
     orders: orders,
     cons: Object.keys(R.cons).map(function (k) { var c = R.cons[k]; return { id: c.con_id, name: c.name, type: c.type }; }),
@@ -824,7 +831,7 @@ function admBoot_(part) {
         lat: h.lat === '' || h.lat == null ? '' : Number(h.lat), lng: h.lng === '' || h.lng == null ? '' : Number(h.lng),
         geo_radius: Number(h.geo_radius) || '', geo_con: Orders.truthy(h.geo_con), wa_carts: Number(h.wa_carts) || '',
         tg: !!h.tg_chat, tg_code: h.tg_code || '', tgErr: h.tg_chat ? Tg.lastErr(h.hotel_id) : null, wt: !!Orders.activeContract(h.hotel_id, 'wt'),
-        tgSf: !!h.tg_sf, tg_sf_code: h.tg_sf_code || '', sfu: Safety.units(h.hotel_id),
+        tgSf: !!h.tg_sf, tg_sf_code: h.tg_sf_code || '', sfu: Safety.units(h.hotel_id), sfc: Safety.cfg(h.hotel_id),
         floors: layout, elevatorCards: elevs, elevators: elevs.map(function (e) { return e.name; }),
         totals: {
           floors: layout.length,
@@ -1213,6 +1220,15 @@ function apiAdmSafetyUnit(token, hotelId, d) {
     d = d || {};
     if (d.copy) return { n: Safety.copyPerFloor(hotelId, d) };
     return { id: Safety.saveUnit(hotelId, d) };
+  });
+}
+/** السلامة: «تهيئة النظام» بالقوالب — حفظ التكوين وتوليد الوحدات */
+function apiAdmSafetyCfg(token, hotelId, d) {
+  return adm_(token, function () {
+    var h = Db.get('Hotels', hotelId);
+    if (!h) throw new Error('الفندق غير موجود.');
+    if (siteKind_(h) === 'laundry') throw new Error('المغسلة بلا أنظمة سلامة.');
+    return Safety.applyCfg(hotelId, d || {});
   });
 }
 
