@@ -437,10 +437,6 @@ var PRC={
   w.document.close();
   var go=function(){(w.document.fonts?w.document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){w.focus();w.print()},300)})};if(w.document.readyState==='complete')go();else w.onload=go}
 };
-// «الخدمات المقدمة من المتعهد» في «سجل الإنجاز ← الكشوف» لكل متعهد تكييف (بجانب كشف الخدمات المنفذة)
-(function(){var ol=RPT.list,oo=RPT.open;
- RPT.list=function(){var L=ol(),out=[];L.forEach(function(x){out.push(x);if(x.go==='ac')out.push({c:x.c,go:'prc',t:'الخدمات المقدمة من المتعهد'})});return out};
- RPT.open=function(i){var x=RPT.list()[i];if(x&&x.go==='prc')return PRC.fromBoot(x.c.id);return oo(i)}})();
 /** الزحام: أزرار العقد الثانوية في قائمة «إعدادات العقد» (يبقى الظاهر: الحالة و«عقد جديد / تجديد») */
 (function(){var r0=render;render=function(){r0();try{[].forEach.call(document.querySelectorAll('.cacts'),function(c){if(c.dataset.done)return;c.dataset.done=1;var bs=[].slice.call(c.children).filter(function(x){return x.tagName!=='SPAN'&&!x.dataset.keep});if(bs.length<4)return;var d=document.createElement('details');d.className='more';d.innerHTML='<summary class="btn btn-o sm">'+T('إعدادات العقد')+' ▾</summary><div></div>';bs.slice(1).forEach(function(b){d.lastChild.appendChild(b)});c.appendChild(d)})}catch(e){}}})();
 (function(){var d0=W.detail;W.detail=function(o,c){return stampEnd(d0(o,c),o)}})();
