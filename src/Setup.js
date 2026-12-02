@@ -38,18 +38,20 @@ function syncSchema() {
   return done_('تمت مزامنة الهيكل', report);
 }
 
-function ensureTables_(ss) {
-  var report = [];
+function ensureTables_(ss, fast) {
+  var report = []; report.changed = [];
   SCHEMA.forEach(function (t) {
-    var sh = ss.getSheetByName(t.name);
     var names = t.cols.map(function (c) { return c[0]; });
+    // الترقية بعد النشر (fast): الجدول الذي في الذاكرة المؤقتة بكل أعمدته لا يُقرأ من الملف
+    if (fast) { var ch = Db.cachedHead(t.name); if (ch && names.every(function (n) { return ch.indexOf(n) !== -1; })) return; }
+    var sh = ss.getSheetByName(t.name);
     if (!sh) {
       sh = ss.insertSheet(t.name);
       sh.getRange(1, 1, 1, names.length).setValues([names]).setFontWeight('bold').setBackground('#1F3A5F').setFontColor('#FFFFFF');
       sh.getRange(1, 1, 1, names.length).setNotes([t.cols.map(function (c) { return c[1]; })]);
       sh.setFrozenRows(1);
       sh.setRightToLeft(true);
-      report.push('أُنشئ: ' + t.name);
+      report.push('أُنشئ: ' + t.name); report.changed.push(t.name);
       return;
     }
     var lastCol = sh.getLastColumn();
@@ -59,7 +61,7 @@ function ensureTables_(ss) {
       var start = head.length + 1;
       sh.getRange(1, start, 1, missing.length).setValues([missing.map(function (c) { return c[0]; })]).setFontWeight('bold').setBackground('#1F3A5F').setFontColor('#FFFFFF');
       sh.getRange(1, start, 1, missing.length).setNotes([missing.map(function (c) { return c[1]; })]);
-      report.push(t.name + ': أُضيفت ' + missing.length + ' أعمدة');
+      report.push(t.name + ': أُضيفت ' + missing.length + ' أعمدة'); report.changed.push(t.name);
     }
   });
   return report;

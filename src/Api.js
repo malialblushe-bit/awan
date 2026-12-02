@@ -140,8 +140,10 @@ function ensureSchemaVersion_() {
   });
 }
 function upgradeSchema_() {
-  ensureTables_(Db.ss());
-  Db.refreshRef();
+  // علاج البطء (2 ديسمبر): الترقية لا تُبطل كل الذاكرة المؤقتة، بل الجداول التي تغيّرت أعمدتها فقط
+  // (والكتابات بعدها عبر Db تجدد إصدار جداولها تلقائياً)، ولا تقرأ عناوين الجداول المحفوظة في الذاكرة
+  var rep = ensureTables_(Db.ss(), true);
+  Db.bumpTables(rep.changed);
   Db.reset();
   seedMissingLists_();
   Db.all('Hotels').forEach(function (h) { ensureCorridors_(h.hotel_id); });
@@ -1119,7 +1121,9 @@ function apiAdmPlaceFloor(token, floorId, to) {
     var i = list.indexOf(f); to = Math.max(0, Math.min(list.length - 1, parseInt(to, 10) || 0));
     if (i < 0 || i === to) return {};
     list.splice(i, 1); list.splice(to, 0, f);
-    list.forEach(function (x, k) { if (Number(x.sort) !== k + 1) Db.update('Floors', x.floor_id, { sort: k + 1 }); });
+    var pos = {}; list.forEach(function (x, k) { pos[x.floor_id] = k + 1; });
+    // كتابة واحدة لكل الأدوار المتغيرة (بدل قراءة وكتابة لكل دور)
+    Db.updateWhere('Floors', function (x) { return pos[x.floor_id] && Number(x.sort) !== pos[x.floor_id]; }, function (x) { return { sort: pos[x.floor_id] }; });
     return {};
   });
 }

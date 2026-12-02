@@ -15,10 +15,12 @@ var Db = (function () {
   var INDEXED = { WorkOrders: true, WorkOrdersArchive: true };
   var rowMemo = {}, heads = {};
 
+  // تشخيص البطء: يجمع زمن كل نوع (فتح الملف، الذاكرة المؤقتة، الكتابة، الخصائص) في Perf
+  function pm_(k, t0) { if (typeof Perf !== 'undefined') Perf[k] = (Perf[k] || 0) + (Date.now() - t0); }
   function ss() {
     if (ssCache) return ssCache;
-    var id = PropertiesService.getScriptProperties().getProperty('DATA_ID');
-    if (id) return (ssCache = SpreadsheetApp.openById(id));
+    var t0 = Date.now(), id = PropertiesService.getScriptProperties().getProperty('DATA_ID');
+    if (id) { ssCache = SpreadsheetApp.openById(id); pm_('openMs', t0); return ssCache; }
     var active = SpreadsheetApp.getActiveSpreadsheet();
     if (!active) throw new Error('ملف البيانات غير معرّف. شغّل "إعداد أعوان" من قائمة أعوان أولاً.');
     return (ssCache = active);
@@ -33,29 +35,33 @@ var Db = (function () {
   // ── (أ) الجداول المرجعية في ذاكرة Google المؤقتة: تتغير نادراً وتُقرأ في كل عملية.
   // لكل جدول رقم إصدار في خصائص السكربت (RV_<الجدول>) يتجدد مع كل كتابة، فلا تُقرأ نسخة قديمة أبداً.
   var REF = { Settings: 1, Hotels: 1, Floors: 1, Rooms: 1, Elevators: 1, SafetyUnits: 1, Contractors: 1, Contracts: 1, Lists: 1, Users: 1, Thresholds: 1, PestSchedule: 1 };
-  var CACHE_TTL = 1800, CHUNK = 40000, MAX_CHUNKS = 60, vers = null;
+  var CACHE_TTL = 21600, CHUNK = 40000, MAX_CHUNKS = 60, vers = null;
   // (د) كل الجداول في الذاكرة المؤقتة بالآلية نفسها (قرار 20 نوفمبر، علاج البطء): عدا الأرشيف والسجل (كبيران ونادراً ما يُقرآن).
   // مفتاح الإيقاف: خاصية CACHE_ALL = 0 تعيدها للجداول المرجعية وحدها.
   var NOCACHE = { WorkOrdersArchive: 1, WOLog: 1 }, touched = {}, dirty = {};
   function cached_(table) { if (REF[table]) return true; if (NOCACHE[table]) return false; ver_(table); return vers.CACHE_ALL !== '0'; }
   function cache_() { try { return CacheService.getScriptCache(); } catch (e) { return null; } }
   function ver_(table) {
-    if (!vers) { try { vers = PropertiesService.getScriptProperties().getProperties() || {}; } catch (e) { vers = {}; } }
+    if (!vers) { var t0 = Date.now(); try { vers = PropertiesService.getScriptProperties().getProperties() || {}; } catch (e) { vers = {}; } pm_('propMs', t0); }
     return vers['RV_' + table] || '0';
   }
   function bump_(table) {
     if (!cached_(table)) return;
     dirty[table] = 1;
     var v = String(Date.now()) + Math.floor(Math.random() * 1000);
-    try { PropertiesService.getScriptProperties().setProperty('RV_' + table, v); } catch (e) { }
+    var t0 = Date.now(); try { PropertiesService.getScriptProperties().setProperty('RV_' + table, v); } catch (e) { } pm_('propMs', t0);
     if (vers) vers['RV_' + table] = v;
   }
   /** يجدد إصدار كل الجداول المرجعية (بعد تعديل يدوي في ملف البيانات أو مزامنة الهيكل) */
+  /** عناوين الجدول من الذاكرة المؤقتة إن وُجدت (لفحص الترقية بلا قراءة الملف) */
+  function cachedHead(table) { if (memo[table]) return memo[table].head; if (!cached_(table)) return null; var cv = cacheGet_(table); return cv ? cv[0].map(String) : null; }
+  function bumpTables(list) { (list || []).forEach(function (t) { bump_(t); }); dirty = {}; }
   function refreshRef() { SCHEMA.forEach(function (t) { bump_(t.name); }); dirty = {}; }
   function enc_(values) { return JSON.stringify(values, function (k, v) { var raw = this[k]; return raw instanceof Date ? { $d: raw.getTime() } : v; }); }
   function dec_(str) { return JSON.parse(str, function (k, v) { return v && typeof v === 'object' && v.$d != null && Object.keys(v).length === 1 ? new Date(v.$d) : v; }); }
   function cacheGet_(table) {
     var c = cache_(); if (!c) return null;
+    var t0 = Date.now();
     try {
       var base = 'R:' + table + ':' + ver_(table), n = Number(c.get(base) || 0);
       if (!n) return null;
@@ -63,16 +69,17 @@ var Db = (function () {
       var got = c.getAll(keys), str = '';
       for (var j = 0; j < n; j++) { if (got[keys[j]] == null) return null; str += got[keys[j]]; }
       return dec_(str);
-    } catch (e) { return null; }
+    } catch (e) { return null; } finally { pm_('cacheMs', t0); }
   }
   function cachePut_(table, values) {
     var c = cache_(); if (!c) return;
+    var t0 = Date.now();
     try {
       var base = 'R:' + table + ':' + ver_(table), str = enc_(values), m = {}, n = Math.ceil(str.length / CHUNK) || 1;
       if (n > MAX_CHUNKS) return; // جدول أكبر من المعقول للذاكرة المؤقتة: يُقرأ من الملف
       for (var i = 0; i < n; i++) m[base + ':' + i] = str.slice(i * CHUNK, (i + 1) * CHUNK);
       c.putAll(m, CACHE_TTL); c.put(base, String(n), CACHE_TTL);
-    } catch (e) { }
+    } catch (e) { } finally { pm_('cacheMs', t0); }
   }
 
   function load_(table, noCache) {
@@ -104,6 +111,7 @@ var Db = (function () {
   /** قراءة دفعة واحدة من الذاكرة المؤقتة لعدة جداول (ثلاث عمليات بدل عملية أو أكثر لكل جدول) */
   function prefetch(tables) {
     var c = cache_(); if (!c || !tables || !tables.length) return 0;
+    var t0 = Date.now();
     try {
       var need = tables.filter(function (t) { return !memo[t] && cached_(t) && tableDef(t); });
       if (!need.length) return 0;
@@ -118,7 +126,7 @@ var Db = (function () {
         if (typeof Perf !== 'undefined') Perf.cached = (Perf.cached || 0) + 1;
       });
       return n;
-    } catch (e) { return 0; }
+    } catch (e) { return 0; } finally { pm_('cacheMs', t0); }
   }
 
   /** بعد الكتابة: نسخة الجدول المحدّثة إلى الذاكرة المؤقتة بالإصدار الجديد (فلا يقرأ الطلب التالي الملف) */
@@ -207,7 +215,7 @@ var Db = (function () {
     var ids = recs.some(function (r) { return !r[k]; }) ? nextIds_(table, recs.length) : [];
     recs.forEach(function (r, i) { if (!r[k]) r[k] = ids[i]; });
     var rows = recs.map(function (r) { return toRow_(t.head, r); });
-    sh.getRange(sh.getLastRow() + 1, 1, rows.length, t.head.length).setValues(rows);
+    var tw0 = Date.now(); sh.getRange(sh.getLastRow() + 1, 1, rows.length, t.head.length).setValues(rows); pm_('writeMs', tw0);
     bump_(table);
     if (t.rows) recs.forEach(function (r) { t.rows.push(toObj_(t.head, toRow_(t.head, r).map(function (v) { return (typeof v === 'string' && v.charAt(0) === "'") ? v.slice(1) : v; }))); });
     return recs;
@@ -221,7 +229,7 @@ var Db = (function () {
       if (!x) throw new Error('سجل غير موجود: ' + table + ' ' + id);
       Object.keys(patch).forEach(function (f) { x.rec[f] = norm_(patch[f]); });
       var hd = head_(table);
-      sheet_(table).getRange(x.r, 1, 1, hd.length).setValues([toRow_(hd, x.rec)]);
+      var tw0 = Date.now(); sheet_(table).getRange(x.r, 1, 1, hd.length).setValues([toRow_(hd, x.rec)]); pm_('writeMs', tw0);
       bump_(table);
       return x.rec;
     }
@@ -237,22 +245,28 @@ var Db = (function () {
       else { Object.keys(live).forEach(function (f) { rec[f] = live[f]; }); }
     }
     Object.keys(patch).forEach(function (f) { rec[f] = norm_(patch[f]); });
-    sh.getRange(idx + 2, 1, 1, t.head.length).setValues([toRow_(t.head, rec)]);
+    var tw0 = Date.now(); sh.getRange(idx + 2, 1, 1, t.head.length).setValues([toRow_(t.head, rec)]); pm_('writeMs', tw0);
     bump_(table);
     return rec;
   }
 
   /** يعدّل كل السجلات المطابقة (لجداول بلا معرّف فريد مثل العتبات) */
   function updateWhere(table, pred, patch) {
-    var t = fresh_(table), sh = sheet_(table), n = 0;
+    var t = fresh_(table), sh = sheet_(table), hit = [];
     t.rows.forEach(function (rec, i) {
-      if (!pred(rec)) return;
-      Object.keys(patch).forEach(function (f) { rec[f] = norm_(patch[f]); });
-      sh.getRange(i + 2, 1, 1, t.head.length).setValues([toRow_(t.head, rec)]);
-      n++;
+      var p = typeof patch === 'function' ? (pred(rec) ? patch(rec) : null) : (pred(rec) ? patch : null);
+      if (!p) return;
+      Object.keys(p).forEach(function (f) { rec[f] = norm_(p[f]); });
+      hit.push(i);
     });
-    if (n) bump_(table);
-    return n;
+    if (!hit.length) return 0;
+    var tw0 = Date.now();
+    // صف أو صفان: كتابة لكل صف؛ أكثر: كتابة واحدة من أول صف معدّل إلى آخره (بدل عملية لكل صف)
+    if (hit.length <= 2) hit.forEach(function (i) { sh.getRange(i + 2, 1, 1, t.head.length).setValues([toRow_(t.head, t.rows[i])]); });
+    else { var a = hit[0], b = hit[hit.length - 1]; sh.getRange(a + 2, 1, b - a + 1, t.head.length).setValues(t.rows.slice(a, b + 1).map(function (r) { return toRow_(t.head, r); })); }
+    pm_('writeMs', tw0);
+    rowMemo[table] = {}; bump_(table);
+    return hit.length;
   }
 
   /** يحذف سجلاً بمعرّفه (للتصحيح في الإعداد فقط) */
@@ -292,12 +306,14 @@ var Db = (function () {
   /** يستبدل كل صفوف الجدول بعملية كتابة واحدة (للأرشفة) */
   function rewrite(table, rows) {
     var t = fresh_(table), sh = sheet_(table), last = sh.getLastRow();
+    var tw0 = Date.now();
     if (last > 1) sh.getRange(2, 1, last - 1, t.head.length).clearContent();
     if (rows.length) sh.getRange(2, 1, rows.length, t.head.length).setValues(rows.map(function (r) { return toRow_(t.head, r); }));
+    pm_('writeMs', tw0);
     t.rows = rows.map(function (r) { return toObj_(t.head, toRow_(t.head, r).map(function (v) { return (typeof v === 'string' && v.charAt(0) === "'") ? v.slice(1) : v; })); });
     rowMemo[table] = {};
     bump_(table);
   }
 
-  return { ss: ss, all: all, find: find, get: get, insert: insert, insertMany: insertMany, update: update, updateWhere: updateWhere, remove: remove, rewrite: rewrite, withLock: withLock, afterLock: afterLock, setting: setting, reset: reset, refreshRef: refreshRef, prefetch: prefetch, flush: flush, touchedList: touchedList, locked: function () { return lockDepth > 0; } };
+  return { ss: ss, all: all, find: find, get: get, insert: insert, insertMany: insertMany, update: update, updateWhere: updateWhere, remove: remove, rewrite: rewrite, withLock: withLock, afterLock: afterLock, setting: setting, reset: reset, refreshRef: refreshRef, cachedHead: cachedHead, bumpTables: bumpTables, prefetch: prefetch, flush: flush, touchedList: touchedList, locked: function () { return lockDepth > 0; } };
 })();
