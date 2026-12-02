@@ -3,10 +3,13 @@ name: Deploy to Apps Script
 on:
   push:
     branches: [main]
+    # نسخة Apps Script لكل نشر، والحد 200: لا نشر لتعديل التوثيق أو الفحوص وحدها (قرار صاحب المشروع 2 ديسمبر)
+    paths: ['src/**', '.clasp.json', '.github/workflows/deploy.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   deploy:
@@ -50,3 +53,27 @@ jobs:
           echo "$ID" > .deployment-id
           git config user.name "github-actions"; git config user.email "actions@github.com"
           git add .deployment-id && git commit -m "Record web app deployment id" && git push || true
+
+      # عدّاد النسخ: تنبيه مبكر عند 180 من 200 (تصل رسالة بريد لصاحب المستودع)
+      - name: Check versions count
+        if: success() && env.CLASPRC_JSON != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(clasp versions 2>/dev/null | grep -Eo '[0-9]+ Versions?' | grep -Eo '[0-9]+' | head -1 || true)
+          echo "versions: ${N:-?}"
+          T="أعوان: نسخ Apps Script اقتربت من الحد"
+          if [ -n "$N" ] && [ "$N" -ge 180 ]; then
+            gh issue list --state open --search "$T in:title" --json number -q '.[0].number' | grep -q . || \
+            gh issue create --title "$T" --body "عدد النسخ الآن $N من 200. احذف أقدم النسخ من محرر السكربت: سجل المشروع ← حذف النسخ دفعة واحدة، قبل أن يتوقف النشر."
+          fi
+
+      # تعذّر النشر: تنبيه فوري بالسبب بدل أن يمر بصمت (بلاغ 2 ديسمبر: توقف يوماً عند حد 200 نسخة)
+      - name: Alert on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "أعوان: تعذّر النشر — ${{ github.sha }}" --body "تعذّر نشر آخر تعديل، فالرابط ما زال على النسخة السابقة.
+          السجل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          إن كان السبب «200 versions»: احذف أقدم النسخ من محرر السكربت (سجل المشروع ← حذف النسخ دفعة واحدة) ثم أعد تشغيل النشر."

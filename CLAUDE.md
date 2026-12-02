@@ -256,3 +256,4 @@ Google Sheets + Apps Script على حساب الصيانة (nawazimai@gmail.com)
 ## الروابط
 - تطبيق الويب (ثابت): https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec
 - كل رفع إلى main يحدّث نفس النشر (DEPLOYMENT_ID في deploy.yml).
+- **حد 200 نسخة في Apps Script** (بلاغ 2 ديسمبر: توقف النشر يوماً بصمت): كل نشر يصنع نسخة، ولا تُحذف آلياً (لا واجهة برمجية). لذلك: **النشر فقط عند تغيّر الكود** (`paths`: src/**، .clasp.json، deploy.yml؛ التوثيق والفحوص وحدها لا تنشر)، و**تنبيه** بفتح Issue في المستودع (يصل بالبريد) **عند تعذّر النشر** وعند **180 نسخة**. الحذف يدوياً: محرر السكربت ← سجل المشروع (الساعة) ← «حذف النسخ دفعة واحدة» (المستعملة في النشر لا تظهر)، ثم إعادة تشغيل النشر.
