@@ -60,7 +60,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          N=$(clasp versions 2>/dev/null | grep -Eo '[0-9]+ Versions?' | grep -Eo '[0-9]+' | head -1 || true)
+          clasp versions > versions.txt 2>&1 || true
+          head -3 versions.txt
+          N=$(grep -Eci '^[[:space:]]*[0-9]+[[:space:]]*-' versions.txt || true)
+          [ "${N:-0}" -gt 0 ] || N=$(grep -Eoi '[0-9]+ versions?' versions.txt | grep -Eo '[0-9]+' | head -1 || true)
           echo "versions: ${N:-?}"
           T="أعوان: نسخ Apps Script اقتربت من الحد"
           if [ -n "$N" ] && [ "$N" -ge 180 ]; then
