@@ -307,7 +307,7 @@ function conBoot_raw(s) {
         // خدمات التكييف في عقده (قائمة خاصة بالعقد)
         if (c.type === 'ac') { var cp = pricesOf_(c), pk = {}, anyP = false; Object.keys(cp).forEach(function (k) { if (cp[k] !== '' && cp[k] != null && !isNaN(Number(cp[k]))) { pk[svcNorm_(k)] = 1; anyP = true; } });
           // الخدمة بلا سعر في العقد = غير مشمولة، فلا تظهر للفني (بلاغ 29 نوفمبر)
-          hotels[hid].cons = { ac: { services: svcOf_(c).filter(function (x) { return !anyP || pk[svcNorm_(x.ar)] || x.ar === REPL_.comp || x.ar === REPL_.unit; }) } }; }
+          hotels[hid].cons = { ac: { services: svcOf_(c).filter(function (x) { return !anyP || pk[svcNorm_(x.ar)] || x.q || x.ar === REPL_.comp || x.ar === REPL_.unit; }) } }; }
         // السلامة: وحدات الفندق وخطة الفحص الدوري لكل نظام
         if (c.type === 'sf') { var sfm = Safety.hotelMeta(hid); hotels[hid].sfu = Safety.units(hid); hotels[hid].sfpm = Safety.pmPlan(c); hotels[hid].sfit = sfm.items; hotels[hid].sfask = sfm.asks; }
       }
@@ -755,6 +755,7 @@ function statementCore_(scope, conId, from, to) {
     return best ? pricesAt_(best.c, dayOf(o.closed_at)) : {};
   };
   var lines = {}, orders = [], rsv = svcResolver_(), pnorm = function (pr) { var m = {}; Object.keys(pr || {}).forEach(function (k) { m[svcNorm_(k)] = { k: k, v: pr[k] }; }); return m; }, choices = {};
+  var qset = {}; R.contracts.forEach(function (c) { if (c.con_id === conId && c.type === 'ac') quoteSvcs_(c).forEach(function (k) { qset[k] = 1; }); });
   R.contracts.forEach(function (c) { if (c.con_id === conId && c.type === 'ac') Object.keys(pricesOf_(c)).forEach(function (k) { var v = pricesOf_(c)[k]; if (v !== '' && v != null && !isNaN(Number(v))) choices[k] = 1; }); });
   var inSt = function (o) { var d = dayOf(o.closed_at); return o.con_id === conId && o.status === 'closed' && o.kind !== 'periodic' && scope.indexOf(o.hotel_id) !== -1 && d >= from && d <= to; };
   var archFrom = dayOf(new Date(Date.now() - ARCHIVE_DAYS * 864e5));
@@ -770,7 +771,7 @@ function statementCore_(scope, conId, from, to) {
         // الكمبروسر يُسعَّر بعرض السعر المقدم على العملية نفسها، وباقي الخدمات بسعر العقد (بالاسم الموحَّد)
         var a = rsv(a0), hit = pn[svcNorm_(a)]; if (hit) a = hit.k;
         var pv = hit && hit.v !== '' && hit.v != null && !isNaN(Number(hit.v)) ? Number(hit.v) : null;
-        var isRep = a === REPL_.comp || a === REPL_.unit, paid = isRep && oPaid;
+        var isRep = a === REPL_.comp || a === REPL_.unit || !!qset[a] || !!qset[a0], paid = isRep && oPaid;
         var pr = isRep ? (o.quote !== '' && o.quote != null && !isNaN(Number(o.quote)) ? Number(o.quote) : null) : pv, key = a + '|' + (pr == null ? '' : pr) + (paid ? '|p' : '');
         shown.push(a); prs.push(pr); pds.push(paid);
         var L = lines[key] || (lines[key] = { svc: a, en: en[a] || '', qty: 0, price: pr, paid: paid, grp: paid ? 'paid' : isRep ? 'rep' : (/غسيل/.test(a) ? 'wash' : 'fix') });
@@ -1154,10 +1155,13 @@ function svcClean_(list) {
     var ar = String((x && x.ar) || '').trim();
     if (!ar || seen[ar]) return;
     seen[ar] = true;
-    out.push({ ar: ar, en: String((x && x.en) || '').trim() });
+    var o = { ar: ar, en: String((x && x.en) || '').trim() }; if (x && x.q) o.q = 1;   // q: خدمة بعرض سعر (لا سعر في العقد)
+    out.push(o);
   });
   return out;
 }
+/** خدمات التكييف بعرض سعر في العقد (يضيفها مشرف النظام في «الأسعار»): تُسجَّل كاستبدال رئيسي وتُسعَّر بالعرض */
+function quoteSvcs_(c) { return svcOf_(c).filter(function (x) { return x.q; }).map(function (x) { return String(x.ar); }); }
 /** القائمة الأولية لعقد التكييف الجديد: الخدمات النشطة المعرّفة */
 function svcSeed_() {
   return listsFor_('ac').action.map(function (x) { return { ar: x.ar, en: x.en || '' }; });
@@ -1190,7 +1194,8 @@ function apiAdmSaveContractPrices(token, contractId, prices, services, reason, e
     if (!c) throw new Error('العقد غير موجود.');
     if (c.type === 'wt') { prices = wtPrices_(prices); if (!Object.keys(prices).length) throw new Error('اكتب حجم رحلة واحد على الأقل بسعره.'); }
     var patch = { prices: cleanPrices_(prices) };
-    if (c.type === 'ac' && services) { patch.services = svcClean_(services); if (!patch.services.length) throw new Error('اكتب خدمة واحدة على الأقل.'); }
+    if (c.type === 'ac' && services) { patch.services = svcClean_(services); if (!patch.services.length) throw new Error('اكتب خدمة واحدة على الأقل.');
+      patch.services.forEach(function (x) { if (x.q) delete patch.prices[x.ar]; }); }
     var bf = { prices: pricesOf_(c) }, af = { prices: parseJ_(patch.prices) };
     if (patch.services) { bf.services = svcOf_(c).map(function (x) { return x.ar; }); af.services = parseJ_(patch.services).map ? parseJ_(patch.services).map(function (x) { return x.ar; }) : []; }
     // تغيير الأسعار القائمة يسري من تاريخ يحدده المستخدم، والسابقة تُحفظ لما قبله (لا قبل آخر مطالبة معتمدة)

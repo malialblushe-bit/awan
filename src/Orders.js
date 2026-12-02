@@ -3,6 +3,8 @@
 function remOf_(d) { return String(d || '').split('\n').filter(function (l) { return /^(➕|🔔)/.test(l.trim()); }).length; }
 var REPL_ = { comp: 'استبدال كمبروسر', unit: 'تغيير وحدة خارجية' };
 function replKind_(v) { return v === 'unit' || v === REPL_.unit ? 'unit' : 'comp'; }
+/** اسم خدمة الاستبدال في التقرير: كمبروسر · وحدة خارجية · أو خدمة بعرض سعر من العقد (الاسم نفسه) */
+function repName_(rep) { return rep === 'unit' || rep === REPL_.unit ? REPL_.unit : (!rep || rep === 'comp' || rep === REPL_.comp) ? REPL_.comp : String(rep); }
 
 /**
  * Orders.js — أعوان: دورة أمر العمل كاملة.
@@ -213,7 +215,8 @@ var Orders = (function () {
       d.custom = (d.custom || []).filter(function (c) { return c.list !== 'action'; });
       var acC = activeContract(o.hotel_id, 'ac'), cpr = acC ? pricesOf_(acC) : {}, okS = {}, anyP = false;
       Object.keys(cpr).forEach(function (k) { if (cpr[k] !== '' && cpr[k] != null && !isNaN(Number(cpr[k]))) { okS[svcNorm_(k)] = 1; anyP = true; } });
-      if (anyP) (d.action || []).forEach(function (a) { if (!okS[svcNorm_(a)] && a !== REPL_.comp && a !== REPL_.unit) throw new Error('الخدمة «' + a + '» ليست من خدمات العقد المسعّرة. اختر من القائمة.'); });
+      var qS = acC ? quoteSvcs_(acC) : [];
+      if (anyP) (d.action || []).forEach(function (a) { if (!okS[svcNorm_(a)] && a !== REPL_.comp && a !== REPL_.unit && !(qS.indexOf(a) !== -1 && (o.decision === 'con' || o.decision === 'own'))) throw new Error('الخدمة «' + a + '» ليست من خدمات العقد المسعّرة. اختر من القائمة.'); });
     }
     var t = now_();
     var con = Db.get('Contractors', s.id);
@@ -229,7 +232,7 @@ var Orders = (function () {
       var prevR = parse_(o.report, []); prevR = Array.isArray(prevR) ? prevR : (prevR ? [prevR] : []);
       var rp = Records.partsOf(prevR); if (rp.length) report.rparts = rp;
     }
-    if (oc === 'comp') report.rep = replKind_(d.rep);
+    if (oc === 'comp') report.rep = o.type === 'ac' && qS && qS.indexOf(String(d.rep || '')) !== -1 ? String(d.rep) : replKind_(d.rep);
     if (pm) {
       report.units = pm.units; report.grid = pm.grid; report.working = pm.working;
       if (pm.items) { report.items = {}; pm.units.forEach(function (u) { report.items[u] = (pm.items[u] || []).map(function (x) { return x.t; }); }); }
@@ -240,7 +243,7 @@ var Orders = (function () {
     // تركيب الكمبروسر المعتمد: «استبدال كمبروسر» ثابت في الخدمة المقدمة (يُحسب في الكشف)، والمعدة والسبب من تقرير الكمبروسر
     var compR = all.filter(function (r) { return r && r.outcome === 'comp'; }).pop();
     if (oc === 'fix' && o.type === 'ac' && compR && (o.decision === 'con' || o.decision === 'own')) {
-      var rn = REPL_[replKind_(compR.rep)];
+      var rn = repName_(compR.rep);
       if (report.action.indexOf(rn) === -1) report.action.unshift(rn);
       if (!report.equip) report.equip = compR.equip || o.equip || '';
       if (!report.cause.length) report.cause = compR.cause || [];

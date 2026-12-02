@@ -1861,6 +1861,31 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   eq(U.some(u => u.name === 'زون 1' && !u.auto), true);
 });
 
+t('التكييف: خدمة بعرض سعر يضيفها مشرف النظام: تظهر في الاستبدال لا في الخدمات، وتُثبَّت عند التركيب، وتُسعَّر بالعرض في الكشف', () => {
+  const s1 = run(`Auth.need('${acTok}', ['contractor'])`), fl1 = run(`Db.find('Floors', function (f) { return f.hotel_id === '${s1.hotel_id}'; })`), a1 = { hotel_id: s1.hotel_id, floor_id: fl1.floor_id }, cid = run(`Db.find('Contracts', function (c) { return c.type === 'ac' && Orders.csv(c.hotel_ids).indexOf('${a1.hotel_id}') !== -1; }).contract_id`);
+  const sv = run(`svcOf_(Db.get('Contracts', '${cid}'))`).concat([{ ar: 'تغيير دينمو خارجي', en: 'Outdoor fan motor', q: 1 }]);
+  const pr = run(`pricesOf_(Db.get('Contracts', '${cid}'))`); pr['تغيير دينمو خارجي'] = 99;
+  run(`apiAdmSaveContractPrices('${adminTok}', '${cid}', ${JSON.stringify(pr)}, ${JSON.stringify(sv)}, 'خدمة بعرض سعر', '')`);
+  eq(run(`quoteSvcs_(Db.get('Contracts', '${cid}'))`).join(), 'تغيير دينمو خارجي');
+  eq(run(`pricesOf_(Db.get('Contracts', '${cid}'))`)['تغيير دينمو خارجي'], undefined);   // لا سعر لخدمة العرض
+  const ho = run(`apiConBoot('${acTok}')`).hotels.find(h => h.id === a1.hotel_id);
+  eq(ho.cons.ac.services.find(x => x.ar === 'تغيير دينمو خارجي').q, 1);
+  const id = run(`Orders.create({ hotel_id: '${a1.hotel_id}', type: 'ac', floor_id: '${a1.floor_id}', room: 'م-اختبار', symptom: 'المروحة الخارجية لا تدور' }, 'اختبار').order.wo_id`);
+  run(`Db.update('WorkOrders', '${id}', { arrived_at: new Date() })`);
+  throws(`apiConAct('${acTok}', 'submit', '${id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', action: ['تغيير دينمو خارجي'] })`, '');
+  run(`apiConAct('${acTok}', 'submit', '${id}', { outcome: 'comp', rep: 'تغيير دينمو خارجي', equip: 'AC-X', cause: ['تآكل طبيعي'], quote: '350', photos: ['data:image/jpeg;base64,AAAA'] })`);
+  const rp = () => { const r = run(`Db.get('WorkOrders', '${id}').report`); const L = typeof r === 'string' ? JSON.parse(r) : r; return L[L.length - 1]; };
+  eq(rp().rep, 'تغيير دينمو خارجي');
+  run(`apiEngAct('${engTok}', '${id}', 'decide', { decision: 'con' })`);
+  run(`apiEngAct('${engTok}', '${id}', 'prepay', {})`);
+  run(`apiConAct('${acTok}', 'submit', '${id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: 'AC-X', sym: 'لا تدور', part: 'المروحة', cause: ['تآكل طبيعي'] })`);
+  eq(rp().action[0], 'تغيير دينمو خارجي');   // تُثبَّت في الخدمة المقدمة عند التركيب
+  run(`apiEngAct('${engTok}', '${id}', 'close', { sat: 'good' })`);
+  const con = run(`Db.get('WorkOrders', '${id}').con_id`), today = run(`Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd')`);
+  const st = run(`apiStatement('${engTok}', '${con}', 'all', '${today}', '${today}')`);
+  const ln = st.lines.find(l => l.svc === 'تغيير دينمو خارجي'); eq(ln.price, 350); eq(ln.grp, 'rep');
+});
+
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {
   const cap = run(`apiAdmLaunchInventory('${adminTok}')`).cap; eq(cap.drive.pct, 21.3); eq(cap.cells.limit, 10000000); if (!(cap.cells.used > 0)) throw new Error('cells');
   throws(`apiAdmLaunchInventory('${engTok}')`, '');
