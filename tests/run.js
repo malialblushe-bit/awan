@@ -1828,15 +1828,15 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   eq(U.some(u => u.name === 'كشافات الطوارئ (3) · ممر ' + run(`floorLabel_(Db.get('Floors', '${F[0].floor_id}'))`)), true);
   eq(U.filter(u => /^صمام التحكم والرشاشات/.test(u.name)).length, F.length); eq(U.filter(u => /^صناديق الخراطيم/.test(u.name)).length, 0);
   eq(U.filter(u => /^الطفايات \(2\) · ممر /.test(u.name)).length, F.length);   // الطفايات بعدد الممر (افتراضي 2)
-  eq(U.some(u => u.name === 'لوحة التحكم والإطلاق · غرفة المولد'), true); eq(U.some(u => /^لوحة التحكم والإطلاق · مطبخ/.test(u.name)), false);
+  eq(U.some(u => u.name === 'لوحة التحكم والإطلاق · غرفة المولد'), true); eq(U.some(u => u.name === 'لوحة التحكم والإطلاق · مطبخ المطعم'), true);   // كل نظام موضعي تتولد معه لوحته
   const wet = U.find(u => u.name === 'إطفاء كيميائي رطب · مطبخ المطعم'); eq(wet.tier, 2); eq(wet.floors[0], F[0].floor_id);
   eq(U.filter(u => u.grp === 'pu-main').length, 2);   // المضخة الكهربائية ولوحتها: بديل واحد بلا ديزل
   const gen = U.find(u => u.name === 'المولد');
   // البنود حسب التكوين
   const it = run(`Safety.items('${HID}')`);
   eq(it.pu.some(x => /الديزل/.test(x.t)), false); eq(it.pu.some(x => /صمام الاختبار/.test(x.t)), false);
-  eq(it.ff.some(x => /صناديق الخراطيم/.test(x.t)), false); eq(it.ff.filter(x => /مطبخ المطعم/.test(x.t)).length, 3); eq(it.ff.filter(x => /غرفة المولد/.test(x.t)).length, 3);   // ومعها لوحة الإطلاق الخاصة
-  eq(it.al.length, 8 + 2 + 1 + 1); eq(it.al[10].fx.sys, 'eg'); eq(/إشارة «لوحة التحكم والإطلاق · غرفة المولد»/.test(it.al[11].t), true);
+  eq(it.ff.some(x => /صناديق الخراطيم/.test(x.t)), false); eq(it.ff.filter(x => /مطبخ المطعم/.test(x.t)).length, 4); eq(it.ff.filter(x => /غرفة المولد/.test(x.t)).length, 3);   // ومعها لوحة الإطلاق الخاصة
+  eq(it.al.length, 8 + 2 + 1 + 2); eq(it.al[10].fx.sys, 'eg'); eq(it.al.some(x => /إشارة «لوحة التحكم والإطلاق · غرفة المولد»/.test(x.t)), true);
   eq(run(`Safety.asks('${HID}')`).map(q => q.k).sort().join(','), 'eg.exits,pu.test');
   eq(U.filter(u => /^لافتات الخروج \(2\) · /.test(u.name)).length, F.length); eq(U.filter(u => /^كشافات الطوارئ · سلم/.test(u.name)).length, keys.length * 2);   // اللافتات بعدد السلالم في كل دور
   eq(run(`Safety.hotelMeta('${HID}')`).ge2pu, true);
@@ -1845,7 +1845,7 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   const pin = run(`apiAdmResetPin('${adminTok}', '${conId}')`).pin, tok = run(`apiConLogin('WARIF2', '${pin}')`).token;
   const cb = run(`apiConBoot('${tok}')`), ho = cb.hotels.find(h => h.id === HID); eq(ho.sfit.pu.length, 9); eq(ho.sfask.length, 2);
   throws(`apiConAct('${tok}', 'new', null, { outcome: 'pm', units: ['al'], 'g|al': '${'x'.repeat(8)}', 'w|al': 'نعم', att: ['data:image/jpeg;base64,AAAA'] })`, 'ناقصة');
-  run(`apiConAct('${tok}', 'new', null, { outcome: 'pm', units: ['al'], 'g|al': '${'x'.repeat(10)}ox', 'w|al': 'نعم', att: ['data:image/jpeg;base64,AAAA'] })`);
+  run(`apiConAct('${tok}', 'new', null, { outcome: 'pm', units: ['al'], 'g|al': '${'x'.repeat(10)}oxx', 'w|al': 'نعم', att: ['data:image/jpeg;base64,AAAA'] })`);
   const mf = run(`Db.all('WorkOrders', function (x) { return x.type === 'sf' && x.follow_of && x.equip === 'الباب المغناطيسي · باب المطعم'; })`);
   eq(mf.length, 1); eq(mf[0].sys, 'eg'); eq(mf[0].sev, 'cr'); eq(!!mf[0].down_from, true);
   eq(run(`Db.all('WorkOrders', function (x) { return x.type === 'sf' && x.follow_of === '${mf[0].follow_of}' && x.sys === 'al'; })`).length, 0);   // لا متابعة على الإنذار نفسه

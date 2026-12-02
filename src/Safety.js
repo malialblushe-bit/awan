@@ -136,8 +136,7 @@ var Safety = (function () {
     Object.keys((eg || {}).stairs || {}).forEach(function (tw) { (eg.stairs[tw] || []).forEach(function (st) { stairFloors_(F, multi ? tw : '', st).forEach(function (f) { nS[f.floor_id] = (nS[f.floor_id] || 0) + 1; }); }); });
     return nS;
   }
-  var PANEL_ = { co2: 1, fm200: 1, novec: 1 };   // أنظمة موضعية لها لوحة تحكم وإطلاق خاصة افتراضياً
-  function hasPanel_(l) { return l.panel === null || l.panel === undefined || l.panel === '' ? !!PANEL_[l.kind] : !!Number(l.panel); }
+  function hasPanel_(l) { return true; }   // كل نظام موضعي تتولد معه لوحته (قرار صاحب المشروع)
   function panelName_(l) { return 'لوحة التحكم والإطلاق · ' + String(l.place || '').trim(); }
   var EXT_TYPES_ = ['الغرف الفنية', 'المطبخ'];   // مرافق تتولد لها طفاية تلقائياً
 
@@ -275,7 +274,7 @@ var Safety = (function () {
     }
     function perFl(o, def) { var r = {}; Object.keys(o || {}).forEach(function (k) { var x = v(o[k], 'n'); if (fl(k) && x !== null && x !== def) r[k] = x; }); return r; }
     if (out.ff) {
-      out.ff.local = (d.ff.local || []).slice(0, 40).map(function (l) { var k = LOCAL[l.kind] ? l.kind : 'other', pn = l.panel === null || l.panel === undefined || l.panel === '' ? (PANEL_[k] ? 1 : 0) : (Number(l.panel) ? 1 : 0); return { kind: k, floor: fl(l.floor), place: String(l.place || '').trim().slice(0, 60), cyl: v(l.cyl, 'n'), mode: MODES[l.mode] ? l.mode : 'both', panel: pn }; }).filter(function (l) { return l.place; });
+      out.ff.local = (d.ff.local || []).slice(0, 40).map(function (l) { var k = LOCAL[l.kind] ? l.kind : 'other'; return { kind: k, floor: fl(l.floor), place: String(l.place || '').trim().slice(0, 60), cyl: v(l.cyl, 'n'), mode: MODES[l.mode] ? l.mode : 'both' }; }).filter(function (l) { return l.place; });
       out.ff.nospr = (d.ff.nospr || []).map(fl).filter(String);
       out.ff.hsf = perFl(d.ff.hsf, undefined);
       out.ff.ex = v(d.ff.ex, 'n'); if (out.ff.ex === null) out.ff.ex = 2;
