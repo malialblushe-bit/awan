@@ -102,8 +102,7 @@ var Safety = (function () {
   // ═════════ «تهيئة النظام» بقوالب (قرار صاحب المشروع 2 ديسمبر): المهندس يُدخل أعداداً قليلة، والنظام يولّد الوحدات ويحسب البدائل ═════════
   // القيمة: عدد (0 = غير موجود) · 1/0 لنعم/لا · null = لا أعلم (يؤكده المتعهد في «المسح الأولي»)
   var FIELDS = [
-    ['eg', 'exits', 'المخارج النهائية إلى الخارج', 'n'], ['eg', 'lights', 'كشافات الطوارئ في كل دور', 'yn'], ['eg', 'signs', 'لافتات الخروج في كل دور', 'yn'],
-    ['eg', 'press', 'مراوح ضغط الدرج', 'yn'], ['eg', 'assembly', 'نقاط التجمع', 'n'],
+    ['eg', 'exits', 'أبواب الخروج إلى الشارع (المخارج النهائية)', 'n'], ['eg', 'press', 'مراوح ضغط السلالم', 'yn'],
     ['ff', 'spr', 'الرشاشات (صمام تحكم لكل دور)', 'yn'], ['ff', 'hose', 'صناديق الخراطيم في كل دور', 'yn'], ['ff', 'ext', 'الطفايات في كل دور', 'yn'],
     ['ff', 'avs', 'محطات صمام الإنذار', 'n'], ['ff', 'fdc', 'وصلات الدفاع المدني الخارجية', 'n'],
     ['pu', 'jockey', 'مضخة الجوكي', 'n'], ['pu', 'elec', 'المضخة الكهربائية الرئيسية', 'n'], ['pu', 'diesel', 'مضخة الديزل الاحتياطية', 'n'],
@@ -112,7 +111,7 @@ var Safety = (function () {
     ['al', 'main', 'لوحة الإنذار الرئيسية', 'n'], ['al', 'sub', 'اللوحات الفرعية أو المكررة (Repeater)', 'n'], ['al', 'dact', 'جهاز الإرسال الآلي للدفاع المدني', 'yn']
   ];
   var LOCAL = { wet: 'كيميائي رطب', co2: 'CO2', fm200: 'FM200', novec: 'Novec', powder: 'بودرة', other: 'أخرى' };
-  var LINKS = { el: 'إرجاع المصاعد للأرضي', hvac: 'إيقاف التكييف المركزي والتهوية', smoke: 'تشغيل مراوح سحب الدخان', press: 'تشغيل مراوح ضغط الدرج', gas: 'فصل غاز المطابخ' };
+  var LINKS = { el: 'إرجاع المصاعد للأرضي', hvac: 'إيقاف التكييف المركزي والتهوية', smoke: 'تشغيل مراوح سحب الدخان', press: 'تشغيل مراوح ضغط السلالم', gas: 'فصل غاز المطابخ' };
   var FEEDS = { pump: 'مضخة الحريق الكهربائية', el: 'المصاعد', emerg: 'إضاءة الطوارئ والإنذار' };
   var MODES = { auto: 'آلي', manual: 'يدوي', both: 'آلي ويدوي' };
 
@@ -141,19 +140,23 @@ var Safety = (function () {
       var multi = twKeys_(F).length > 1;
       Object.keys(eg.stairs || {}).forEach(function (tw) {
         (eg.stairs[tw] || []).forEach(function (st, si) {
-          var sn = String(st.n || String.fromCharCode(65 + si)).trim(), lbl = 'درج ' + sn + (multi && tw ? ' · ' + towerName_(tw) : ''), alt = tw + '|' + sn;
-          stairFloors_(F, multi ? tw : '', st).forEach(function (f) { add('eg', 'eg:st:' + alt + ':' + f.floor_id, 'باب الحريق · ' + lbl + ' · ' + f.name, [f.floor_id], { grp: 'eg-f-' + f.floor_id, alt: alt }); });
+          var sn = String(st.n || String.fromCharCode(65 + si)).trim(), lbl = 'سلم ' + sn + (multi && tw ? ' · ' + towerName_(tw) : ''), alt = tw + '|' + sn, SF = stairFloors_(F, multi ? tw : '', st);
+          SF.forEach(function (f) { add('eg', 'eg:st:' + alt + ':' + f.floor_id, 'باب الحريق · ' + lbl + ' · ' + f.name, [f.floor_id], { grp: 'eg-f-' + f.floor_id, alt: alt }); });
+          add('eg', 'eg:stl:' + alt, 'كشافات ولافتات الخروج · ' + lbl, SF.map(function (f) { return f.floor_id; }), { crit: 'weak' });
           if (Number(st.roof) === 1) add('eg', 'eg:roof:' + alt, 'باب السطح · ' + lbl, [], { crit: 'weak' });
         });
       });
       (eg.mag || []).forEach(function (m) { var pl = String(m.place || '').trim(); if (pl) add('eg', 'eg:mag:' + (m.floor || '') + ':' + pl, 'الباب المغناطيسي · ' + pl, m.floor ? [m.floor] : []); });
       n = cnt_(eg.exits); for (i = 0; i < n; i++) add('eg', 'eg:exit:' + i, nth_('المخرج النهائي', i, n), [], { grp: 'eg-exit', alt: 'x' + i });
+      // كشافات الطوارئ ولافتات الخروج لكل دور تلقائياً (وجودها وعطلها يظهر في الفحص الدوري)
       F.forEach(function (f) {
-        if (has_(eg.lights)) add('eg', 'eg:lt:' + f.floor_id, 'كشافات الطوارئ · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
-        if (has_(eg.signs)) add('eg', 'eg:sg:' + f.floor_id, 'لافتات الخروج · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
+        add('eg', 'eg:lt:' + f.floor_id, 'كشافات الطوارئ · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
+        add('eg', 'eg:sg:' + f.floor_id, 'لافتات الخروج · ' + floorLabel_(f), [f.floor_id], { crit: 'weak' });
       });
-      if (has_(eg.press)) add('eg', 'eg:press', 'مراوح ضغط الدرج', [], { crit: 'weak' });
-      n = cnt_(eg.assembly); for (i = 0; i < n; i++) add('eg', 'eg:asm:' + i, nth_('نقطة التجمع', i, n), [], { crit: 'weak' });
+      if (has_(eg.press)) add('eg', 'eg:press', 'مراوح ضغط السلالم', [], { crit: 'weak' });
+      // نقاط التجمع تُعرَّف مرافقَ في هيكل الفندق (نوع «نقاط التجمع»)
+      var FI = {}; F.forEach(function (f) { FI[f.floor_id] = f; });
+      Db.all('Rooms', function (r) { return r.hotel_id === hotelId && FI[r.floor_id] && String(r.ftype || '') === 'نقاط التجمع'; }).forEach(function (r) { add('eg', 'eg:asm:' + r.room_id, 'نقطة التجمع · ' + r.number, [r.floor_id], { crit: 'weak' }); });
     }
     if (ff) {
       F.forEach(function (f) {
@@ -200,7 +203,7 @@ var Safety = (function () {
     };
     ORDER.forEach(function (k) { o[k] = ITEMS[k].filter(function (t) { return !(drop[k] && drop[k](t)); }).map(function (t) { return { t: t }; }); });
     if (c.pu && has_(c.pu.test)) o.pu.push({ t: 'صمام الاختبار ومقياس التدفق' });
-    if (c.eg && has_(c.eg.press)) o.eg.push({ t: 'مراوح ضغط الدرج تعمل وتُشغَّل بالإنذار' });
+    if (c.eg && has_(c.eg.press)) o.eg.push({ t: 'مراوح ضغط السلالم تعمل وتُشغَّل بالإنذار' });
     if (c.al) {
       (c.al.links || []).forEach(function (k) { if (LINKS[k]) o.al.push({ t: 'رابط الإنذار: ' + LINKS[k] }); });
       ((c.eg || {}).mag || []).forEach(function (m) { var pl = String(m.place || '').trim(); if (pl) o.al.push({ t: 'فتح الباب المغناطيسي «' + pl + '» عند الإنذار', fx: { sys: 'eg', equip: 'الباب المغناطيسي · ' + pl, sev: 'cr' } }); });
