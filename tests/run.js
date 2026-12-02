@@ -1863,6 +1863,12 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   eq(U.some(u => u.name === 'نقطة التجمع · ' + fac.number), true);   // نقاط التجمع من المرافق
   // الوحدات اليدوية لا تمسها التهيئة
   eq(U.some(u => u.name === 'زون 1' && !u.auto), true);
+  // اعتماد نظام واحد: لا يمس غيره
+  const egN = U.filter(u => u.sys === 'eg').length;
+  const st3 = run(`apiAdmSafetyCfg('${adminTok}', '${HID}', { ge: { gens: 2, ats: 1, fuel: 1, feeds: [] } }, 'ge')`);
+  U = run(`Safety.units('${HID}')`); eq(U.filter(u => u.sys === 'eg').length, egN); eq(U.filter(u => u.grp === 'ge').length >= 2, true);
+  eq(st3.n > 0, true); eq(run(`Safety.cfg('${HID}')`).pu.diesel, 1);
+  throws(`apiAdmSafetyCfg('${adminTok}', '${HID}', {}, 'xx')`, 'نظام غير معروف');
 });
 
 t('التكييف: خدمة بعرض سعر يضيفها مشرف النظام: تظهر في الاستبدال لا في الخدمات، وتُثبَّت عند التركيب، وتُسعَّر بالعرض في الكشف', () => {

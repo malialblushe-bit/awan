@@ -1242,12 +1242,20 @@ function apiAdmSafetyUnit(token, hotelId, d) {
   });
 }
 /** السلامة: «تهيئة النظام» بالقوالب — حفظ التكوين وتوليد الوحدات */
-function apiAdmSafetyCfg(token, hotelId, d) {
+/** اعتماد التهيئة: نظاماً نظاماً (sys) فيُدمج مع المعتمد من غيره، أو كلها */
+function apiAdmSafetyCfg(token, hotelId, d, sys) {
   return adm_(token, function () {
     var h = Db.get('Hotels', hotelId);
     if (!h) throw new Error('الفندق غير موجود.');
     if (siteKind_(h) === 'laundry') throw new Error('المغسلة بلا أنظمة سلامة.');
-    return Safety.applyCfg(hotelId, d || {});
+    d = d || {};
+    if (sys) {
+      if (Safety.ORDER.indexOf(sys) === -1) throw new Error('نظام غير معروف.');
+      var m = Safety.cfg(hotelId); delete m.conf; m[sys] = d[sys] || {}; d = m;
+    }
+    var r = Safety.applyCfg(hotelId, d);
+    if (sys) r.n = Db.all('SafetyUnits', function (u) { return u.hotel_id === hotelId && u.sys === sys && u.auto && String(u.active).toUpperCase() !== 'FALSE'; }).length;
+    return r;
   });
 }
 
