@@ -1110,6 +1110,20 @@ function apiAdmMoveFloor(token, floorId, dir) {
   });
 }
 
+/** نقل دور إلى موضع بعينه (السحب في الإدارة ← الأدوار والمرافق) */
+function apiAdmPlaceFloor(token, floorId, to) {
+  return adm_(token, function () {
+    var f = Db.get('Floors', floorId);
+    if (!f) throw new Error('الدور غير موجود.');
+    var list = Db.all('Floors', function (x) { return x.hotel_id === f.hotel_id; }).sort(sortFloors_);
+    var i = list.indexOf(f); to = Math.max(0, Math.min(list.length - 1, parseInt(to, 10) || 0));
+    if (i < 0 || i === to) return {};
+    list.splice(i, 1); list.splice(to, 0, f);
+    list.forEach(function (x, k) { if (Number(x.sort) !== k + 1) Db.update('Floors', x.floor_id, { sort: k + 1 }); });
+    return {};
+  });
+}
+
 function apiAdmRenameFloor(token, floorId, name) {
   return adm_(token, function () {
     name = String(name || '').trim();
