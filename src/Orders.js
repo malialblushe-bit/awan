@@ -210,6 +210,11 @@ var Orders = (function () {
     if (EQ && oc === 'diag' && !(d.rec || []).length) throw new Error('اختر القطعة الموصى باستبدالها.');
     if ((oc === 'comp' || oc === 'diag') && (o.decision === 'con' || o.decision === 'own')) throw new Error('هذه العملية معتمدة للتركيب. سجّل الإصلاح.');
 
+    // التكييف في الفندق المضبوط: الوحدة من وحدات الموقع فقط، لا كتابة حرة (بلاغ 3 ديسمبر: «مكان الأكل في R1»)
+    if (o.type === 'ac' && d.equip && d.equip !== o.equip && oc !== 'pm' && acCoded_(o.hotel_id)) {
+      var uL = roomUnits_(o.hotel_id, o.floor_id, o.room);
+      if (uL.length && uL.indexOf(d.equip) === -1) throw new Error('اختر الوحدة من قائمة وحدات الموقع.');
+    }
     // التكييف: الخدمات من قائمة العقد المسعّرة فقط، فالتسعير قائم عليها (قرار صاحب المشروع؛ بلاغ 29 نوفمبر: خدمات صفرية)
     if (o.type === 'ac') {
       d.custom = (d.custom || []).filter(function (c) { return c.list !== 'action'; });
@@ -673,6 +678,7 @@ var Orders = (function () {
     return Db.all('WorkOrders', function (o) {
       if (o.hotel_id !== hotelId || o.type !== type || OPEN.indexOf(o.status) === -1 || o.kind === 'periodic' || o.kind === 'project') return false;
       if (type === 'el') return String(o.equip || '').split('، ').some(function (e) { return eq.indexOf(e) !== -1; });
+      if (eq.length && o.equip && eq.indexOf(o.equip) === -1) return false;   // وحدة أخرى في الموقع نفسه ليست تكراراً
       return (byNum || o.floor_id === floorId) && nr(o.room) === nr(room);
     }).sort(function (a, b) { return ms(a.created_at) - ms(b.created_at); })[0] || null;
   }

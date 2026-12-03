@@ -52,10 +52,45 @@ function towerName_(t) { t = String(t || ''); return /^\d+$/.test(t) ? 'برج '
 function floorLabel_(f) { return (f.tower ? towerName_(f.tower) + ' · ' : '') + f.name; }
 
 /** الأدوار مع مرافقها (للنماذج): {id, name, kind, facilities:[أسماء]} */
+/** وحدات التكييف مضبوطة في الفندق (قرار صاحب المشروع 3 ديسمبر): الرافع يختار الوحدة اختيارياً، والفني من القائمة فقط */
+function acCoded_(hotelId) { var h = Db.get('Hotels', hotelId); return !!h && String(h.ac_code) !== '' && String(h.ac_code) !== '0' && String(h.ac_code).toUpperCase() !== 'FALSE'; }
+/** الرموز القياسية لوحدات الموقع: الغرفة AC-رقمها-A/B…، والمرفق اسمه أو «اسمه 1، 2…» */
+function acCanon_(r, n) { var out = [], nm = String(r.number); if (r.kind !== 'facility') return acUnits_('AC-' + nm, n); for (var k = 1; k <= n; k++) out.push(n === 1 ? nm : nm + ' ' + k); return out; }
+/** وحدات موقع بعينه (للتحقق من اختيار الوحدة) */
+function roomUnits_(hotelId, floorId, room) {
+  var nr = function (x) { return String(x || '').replace(/[\s-]/g, '').toUpperCase(); };
+  var r = Db.find('Rooms', function (x) { return x.hotel_id === hotelId && x.floor_id === floorId && nr(x.number) === nr(room); });
+  return r ? Orders.csv(r.ac_units) : [];
+}
+
+/** وحدة التكييف المختارة عند الرفع: اختيارية، وتُقبل من وحدات الموقع فقط في الفندق المضبوط */
+function acPick_(hotelId, d) {
+  var e = String(d.equip || '').trim();
+  if (!e || !acCoded_(hotelId)) return acCoded_(hotelId) ? '' : e;
+  return roomUnits_(hotelId, d.floor_id, d.room).indexOf(e) !== -1 ? e : '';
+}
+
+/** الإدارة: ضبط وحدات التكييف في الفندق (تشغيل/إيقاف)، والتشغيل يوحّد أسماء الوحدات بالرموز القياسية بعددها */
+function apiAdmAcCode(token, hotelId, on) {
+  return adm_(token, function () {
+    var h = Db.get('Hotels', hotelId);
+    if (!h) throw new Error('الفندق غير موجود.');
+    Db.update('Hotels', hotelId, { ac_code: on ? 1 : '' });
+    var fixed = 0;
+    if (on) Db.all('Rooms', function (r) { return r.hotel_id === hotelId; }).forEach(function (r) {
+      var cur = Orders.csv(r.ac_units), can = acCanon_(r, cur.length);
+      if (cur.join(',') !== can.join(',')) { Db.update('Rooms', r.room_id, { ac_units: can.join(',') }); fixed++; }
+    });
+    return { fixed: fixed };
+  });
+}
+
 function floorsOf_(hotelId) {
-  var rooms = Db.all('Rooms', function (r) { return r.hotel_id === hotelId; });
+  var rooms = Db.all('Rooms', function (r) { return r.hotel_id === hotelId; }), coded = acCoded_(hotelId);
   return Db.all('Floors', function (f) { return f.hotel_id === hotelId; }).sort(sortFloors_).map(function (f) {
-    return {
+    var u = null;
+    if (coded) rooms.forEach(function (r) { if (r.floor_id !== f.floor_id) return; var us = Orders.csv(r.ac_units); if (us.length > 1) (u = u || {})[String(r.number)] = us; });
+    return { u: u || undefined,
       id: f.floor_id, name: f.name, tower: String(f.tower || ''), label: floorLabel_(f), kind: f.kind === 'rooms' ? 'rooms' : 'service',
       facilities: rooms.filter(function (r) { return r.floor_id === f.floor_id && isFacility_(r, f); }).map(function (r) { return String(r.number); }),
       rooms: rooms.filter(function (r) { return r.floor_id === f.floor_id && !isFacility_(r, f); }).map(function (r) { return String(r.number); })
@@ -217,6 +252,7 @@ function apiReqSubmit(code, d) {
     if (d.type === 'sf' && !Safety.SEV[d.sev]) throw new Error('اختر الوضع.');
     if (d.type === 'sf' && !d.floor_id) throw new Error('اختر الدور أو المكان.');
     if (!d.symptom && !String(d.description || '').trim()) throw new Error('اختر المشكلة أو اكتب وصفها.');
+    if (d.type === 'ac') d.equip = acPick_(h.hotel_id, d);
     var photos = savePhotos_(d.photos, 'REQ');
     // لا طلب مكرر (قرار صاحب المشروع 26 نوفمبر): طلب مفتوح على المصعد نفسه أو الموقع نفسه ← يُضاف التوصيف إليه ولا يُنشأ جديد
     var dup = Orders.dupOpen(h.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
@@ -305,7 +341,7 @@ function conBoot_raw(s) {
       var h = R.hotels[hid];
       if (h) {
         var all = elevatorsOf_(hid), inC = Orders.csv(c.elevator_ids).filter(function (e) { return all.indexOf(e) !== -1; });
-        hotels[hid] = { id: hid, name: h.name, brand: h.brand || 'nawazi', resp: Number(c.resp_normal) || null, floors: floorsOf_(hid), elevators: all, mine: inC.length ? inC : all, pm: Number(c.pm_per_month) || 0 };
+        hotels[hid] = { id: hid, name: h.name, brand: h.brand || 'nawazi', acCode: acCoded_(hid), resp: Number(c.resp_normal) || null, floors: floorsOf_(hid), elevators: all, mine: inC.length ? inC : all, pm: Number(c.pm_per_month) || 0 };
         // خدمات التكييف في عقده (قائمة خاصة بالعقد)
         if (c.type === 'ac') { var cp = pricesOf_(c), pk = {}, anyP = false; Object.keys(cp).forEach(function (k) { if (cp[k] !== '' && cp[k] != null && !isNaN(Number(cp[k]))) { pk[svcNorm_(k)] = 1; anyP = true; } });
           // الخدمة بلا سعر في العقد = غير مشمولة، فلا تظهر للفني (بلاغ 29 نوفمبر)
@@ -588,6 +624,7 @@ function apiEngCreate(token, d) {
   var s = Auth.need(token, ['admin', 'engineer']);
   d.photos = savePhotos_(d.photos, 'ENG');
   return act_(function () {
+    if (d.type === 'ac') d.equip = acPick_(d.hotel_id, d);
     if (d.type === 'ac' || d.type === 'el' || d.type === 'sf') {
       var dup = Orders.dupOpen(d.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
       if (dup) { var me = Db.get('Users', s.id) || {}; var dr = Orders.addToDup(dup, me.name || s.id, d.symptom, d.description, d.trapped === 'yes', d.photos || [], d.sev); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return { id: dup.wo_id, dup: dr.dup }; }
@@ -834,7 +871,7 @@ function admBoot_(part) {
         lat: h.lat === '' || h.lat == null ? '' : Number(h.lat), lng: h.lng === '' || h.lng == null ? '' : Number(h.lng),
         geo_radius: Number(h.geo_radius) || '', geo_con: Orders.truthy(h.geo_con), wa_carts: Number(h.wa_carts) || '',
         tg: !!h.tg_chat, tg_code: h.tg_code || '', tgErr: h.tg_chat ? Tg.lastErr(h.hotel_id) : null, wt: !!Orders.activeContract(h.hotel_id, 'wt'),
-        tgSf: !!h.tg_sf, tg_sf_code: h.tg_sf_code || '', sfu: Safety.units(h.hotel_id), sfc: Safety.cfg(h.hotel_id),
+        tgSf: !!h.tg_sf, tg_sf_code: h.tg_sf_code || '', acCode: acCoded_(h.hotel_id), sfu: Safety.units(h.hotel_id), sfc: Safety.cfg(h.hotel_id),
         floors: layout, elevatorCards: elevs, elevators: elevs.map(function (e) { return e.name; }),
         totals: {
           floors: layout.length,

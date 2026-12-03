@@ -1891,6 +1891,15 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
     const fl2 = AF.filter(f => f.hotel_id === TH && (String(f.tower) === T3[1] || !f.tower)).length;
     eq(PU.find(u => u.name.indexOf(T3[1]) !== -1).floors.length, fl2); eq(run(`Safety.cfg('${TH}')`).al.main, T3.length);
   }
+  // ضبط وحدات التكييف (قرار صاحب المشروع 3 ديسمبر): التفعيل يوحّد الأسماء، والرافع يختار من وحدات الموقع، والفني لا يكتب اسماً من عنده
+  const fr = run(`Db.find('Rooms', function (r) { return r.hotel_id === '${HID}' && r.kind === 'facility' && r.ac_units; })`);
+  run(`Db.update('Rooms', '${fr.room_id}', { ac_units: 'مكان الأكل,x,y' })`);
+  const acr = run(`apiAdmAcCode('${adminTok}', '${HID}', true)`); eq(acr.fixed >= 1, true);
+  const fu = run(`Orders.csv(Db.get('Rooms', '${fr.room_id}').ac_units)`); eq(fu.join('|'), [fr.number + ' 1', fr.number + ' 2', fr.number + ' 3'].join('|'));
+  eq(run(`floorsOf_('${HID}')`).find(f => f.id === fr.floor_id).u[fr.number].join('|'), fu.join('|'));
+  eq(run(`acPick_('${HID}', { floor_id: '${fr.floor_id}', room: '${fr.number}', equip: '${fu[1]}' })`), fu[1]);
+  eq(run(`acPick_('${HID}', { floor_id: '${fr.floor_id}', room: '${fr.number}', equip: 'مكان الأكل' })`), '');
+  run(`apiAdmAcCode('${adminTok}', '${HID}', false)`); eq(run(`acCoded_('${HID}')`), false);
   // اعتماد نظام واحد: لا يمس غيره
   const egN = U.filter(u => u.sys === 'eg').length;
   const st3 = run(`apiAdmSafetyCfg('${adminTok}', '${HID}', { ge: { gens: 2, ats: 1, fuel: 1, feeds: [] } }, 'ge')`);
