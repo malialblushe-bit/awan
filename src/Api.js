@@ -54,8 +54,23 @@ function floorLabel_(f) { return (f.tower ? towerName_(f.tower) + ' · ' : '') +
 /** الأدوار مع مرافقها (للنماذج): {id, name, kind, facilities:[أسماء]} */
 /** وحدات التكييف مضبوطة في الفندق (قرار صاحب المشروع 3 ديسمبر): الرافع يختار الوحدة اختيارياً، والفني من القائمة فقط */
 function acCoded_(hotelId) { var h = Db.get('Hotels', hotelId); return !!h && String(h.ac_code) !== '' && String(h.ac_code) !== '0' && String(h.ac_code).toUpperCase() !== 'FALSE'; }
-/** الرموز القياسية لوحدات الموقع: الغرفة AC-رقمها-A/B…، والمرفق اسمه أو «اسمه 1، 2…» */
-function acCanon_(r, n) { var out = [], nm = String(r.number); if (r.kind !== 'facility') return acUnits_('AC-' + nm, n); for (var k = 1; k <= n; k++) out.push(n === 1 ? nm : nm + ' ' + k); return out; }
+/** الرموز القياسية لوحدات الموقع: الغرفة AC-رقمها-A/B…، والمرفق AC1-اسمه، AC2-اسمه… (قرار صاحب المشروع 3 ديسمبر) */
+function acCanon_(r, n) { var out = [], nm = String(r.number); if (r.kind !== 'facility') return acUnits_('AC-' + nm, n); for (var k = 1; k <= n; k++) out.push('AC' + k + '-' + nm); return out; }
+/** توحيد وحدات فندق مضبوط بالرموز، والطلبات المفتوحة على الاسم القديم تأخذ رمزه (بالترتيب نفسه) */
+function acRecode_(hotelId) {
+  var fixed = 0, mp = [];
+  Db.all('Rooms', function (r) { return r.hotel_id === hotelId; }).forEach(function (r) {
+    var cur = Orders.csv(r.ac_units), can = acCanon_(r, cur.length);
+    if (cur.join(',') === can.join(',')) return;
+    Db.update('Rooms', r.room_id, { ac_units: can.join(',') }); fixed++;
+    mp.push({ f: r.floor_id, n: String(r.number), m: cur.reduce(function (a, x, i) { a[x] = can[i]; return a; }, {}) });
+  });
+  if (mp.length) Db.all('WorkOrders', function (o) { return o.hotel_id === hotelId && o.type === 'ac' && o.equip && ['closed', 'rejected'].indexOf(o.status) === -1; }).forEach(function (o) {
+    var hit = mp.filter(function (x) { return x.f === o.floor_id && x.n === String(o.room) && x.m[o.equip]; })[0];
+    if (hit) Db.update('WorkOrders', o.wo_id, { equip: hit.m[o.equip] });
+  });
+  return fixed;
+}
 /** وحدات موقع بعينه (للتحقق من اختيار الوحدة) */
 function roomUnits_(hotelId, floorId, room) {
   var nr = function (x) { return String(x || '').replace(/[\s-]/g, '').toUpperCase(); };
@@ -76,12 +91,7 @@ function apiAdmAcCode(token, hotelId, on) {
     var h = Db.get('Hotels', hotelId);
     if (!h) throw new Error('الفندق غير موجود.');
     Db.update('Hotels', hotelId, { ac_code: on ? 1 : '' });
-    var fixed = 0;
-    if (on) Db.all('Rooms', function (r) { return r.hotel_id === hotelId; }).forEach(function (r) {
-      var cur = Orders.csv(r.ac_units), can = acCanon_(r, cur.length);
-      if (cur.join(',') !== can.join(',')) { Db.update('Rooms', r.room_id, { ac_units: can.join(',') }); fixed++; }
-    });
-    return { fixed: fixed };
+    return { fixed: on ? acRecode_(hotelId) : 0 };
   });
 }
 
@@ -182,6 +192,8 @@ function upgradeSchema_() {
   Db.reset();
   seedMissingLists_();
   Db.all('Hotels').forEach(function (h) { ensureCorridors_(h.hotel_id); });
+  // v54: رمز وحدات المرافق صار AC1-المرفق (كان «المرفق 1»): يُعاد توحيد الفنادق المضبوطة
+  if (Number(Db.setting('schema_version')) < 54) Db.all('Hotels').forEach(function (h) { if (acCoded_(h.hotel_id)) acRecode_(h.hotel_id); });
   // v47: مدير الإشراف يدخل بكلمة مرور من «فريق التشغيل»: رقمه القديم يُلغى ويصير «لم يدخل بعد» حتى تُرسل له بيانات الدخول
   if (Number(Db.setting('schema_version')) < 47) {
     Db.all('Users', function (u) { return u.role === 'supmgr' && !u.temp_until; }).forEach(function (u) { Db.update('Users', u.user_id, { secret_hash: '', salt: '', must_change: true }); });

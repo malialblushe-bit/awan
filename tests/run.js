@@ -1894,27 +1894,29 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   // ضبط وحدات التكييف (قرار صاحب المشروع 3 ديسمبر): التفعيل يوحّد الأسماء، والرافع يختار من وحدات الموقع، والفني لا يكتب اسماً من عنده
   const fr = run(`Db.find('Rooms', function (r) { return r.hotel_id === '${HID}' && r.kind === 'facility' && r.ac_units; })`);
   run(`Db.update('Rooms', '${fr.room_id}', { ac_units: 'مكان الأكل,x,y' })`);
+  const w0 = run(`Orders.create({ hotel_id: '${HID}', type: 'ac', kind: 'corrective', source: 'engineer', floor_id: '${fr.floor_id}', room: '${fr.number}', equip: 'x', symptom: 'لا يبرد' }, 't').order.wo_id`);
   const acr = run(`apiAdmAcCode('${adminTok}', '${HID}', true)`); eq(acr.fixed >= 1, true);
-  const fu = run(`Orders.csv(Db.get('Rooms', '${fr.room_id}').ac_units)`); eq(fu.join('|'), [fr.number + ' 1', fr.number + ' 2', fr.number + ' 3'].join('|'));
+  eq(run(`Db.get('WorkOrders', '${w0}').equip`), 'AC2-' + fr.number); run(`Db.update('WorkOrders', '${w0}', { status: 'closed' })`);   // المفتوح يأخذ الرمز الجديد
+  const fu = run(`Orders.csv(Db.get('Rooms', '${fr.room_id}').ac_units)`); eq(fu.join('|'), ['AC1-' + fr.number, 'AC2-' + fr.number, 'AC3-' + fr.number].join('|'));
   eq(run(`floorsOf_('${HID}')`).find(f => f.id === fr.floor_id).u[fr.number].join('|'), fu.join('|'));
   eq(run(`acPick_('${HID}', { floor_id: '${fr.floor_id}', room: '${fr.number}', equip: '${fu[1]}' })`), fu[1]);
   eq(run(`acPick_('${HID}', { floor_id: '${fr.floor_id}', room: '${fr.number}', equip: 'مكان الأكل' })`), '');
   run(`apiAdmAcCode('${adminTok}', '${HID}', false)`); eq(run(`acCoded_('${HID}')`), false);
-  run(`apiAdmAcUnits('${adminTok}', '${fr.room_id}', 2)`); eq(run(`Db.get('Rooms', '${fr.room_id}').ac_units`), fr.number + ' 1,' + fr.number + ' 2');
+  run(`apiAdmAcUnits('${adminTok}', '${fr.room_id}', 2)`); eq(run(`Db.get('Rooms', '${fr.room_id}').ac_units`), 'AC1-' + fr.number + ',AC2-' + fr.number);
   const gr = run(`Db.find('Rooms', function (r) { return r.hotel_id === '${HID}' && r.kind !== 'facility'; })`);
   run(`apiAdmAcUnits('${adminTok}', '${gr.floor_id}', 2, true)`); eq(run(`Db.get('Rooms', '${gr.room_id}').ac_units`), 'AC-' + gr.number + '-A,AC-' + gr.number + '-B');
   throws(`apiAdmAcUnits('${adminTok}', '${fr.room_id}', 13)`, 'من 0 إلى 12');
   // التكرار بالوحدة: وحدة أخرى طلب جديد، والوحدة نفسها أو بلا وحدة يُضاف للسابق، والسابق بلا وحدة يأخذ الوحدة
-  const wA = run(`Orders.create({ hotel_id: '${HID}', type: 'ac', kind: 'corrective', source: 'engineer', floor_id: '${fr.floor_id}', room: '${fr.number}', equip: '${fr.number} 1', symptom: 'لا يبرد' }, 't').order.wo_id`);
-  eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '${fr.number} 2')`), null);
-  eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '${fr.number} 1')`).wo_id, wA);
+  const wA = run(`Orders.create({ hotel_id: '${HID}', type: 'ac', kind: 'corrective', source: 'engineer', floor_id: '${fr.floor_id}', room: '${fr.number}', equip: 'AC1-${fr.number}', symptom: 'لا يبرد' }, 't').order.wo_id`);
+  eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', 'AC2-${fr.number}')`), null);
+  eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', 'AC1-${fr.number}')`).wo_id, wA);
   eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '')`).wo_id, wA);
   run(`Db.update('WorkOrders', '${wA}', { equip: '' })`);
-  const dA = run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '${fr.number} 2')`); eq(dA.wo_id, wA);
-  run(`Orders.addToDup(Db.get('WorkOrders', '${wA}'), 'x', 'لا يبرد', '', false, [], '', '${fr.number} 2')`); eq(run(`Db.get('WorkOrders', '${wA}').equip`), fr.number + ' 2');
+  const dA = run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', 'AC2-${fr.number}')`); eq(dA.wo_id, wA);
+  run(`Orders.addToDup(Db.get('WorkOrders', '${wA}'), 'x', 'لا يبرد', '', false, [], '', 'AC2-${fr.number}')`); eq(run(`Db.get('WorkOrders', '${wA}').equip`), 'AC2-' + fr.number);
   run(`Db.update('WorkOrders', '${wA}', { status: 'closed' })`);
   // إعادة لتصحيح النتيجة: «تم الإصلاح» والعطل كمبروسر ← يعود للمتعهد بنتيجة الاستبدال، والتقرير الخاطئ يُلغى من الكشف، ويُحسب في الموثوقية
-  const wB = run(`Orders.create({ hotel_id: '${HID}', type: 'ac', kind: 'corrective', source: 'engineer', floor_id: '${fr.floor_id}', room: '${fr.number}', equip: '${fr.number} 3', symptom: 'لا يبرد' }, 't').order.wo_id`);
+  const wB = run(`Orders.create({ hotel_id: '${HID}', type: 'ac', kind: 'corrective', source: 'engineer', floor_id: '${fr.floor_id}', room: '${fr.number}', equip: 'AC3-${fr.number}', symptom: 'لا يبرد' }, 't').order.wo_id`);
   run(`Db.update('WorkOrders', '${wB}', { status: 'matching', con_id: Orders.activeContract('${HID}', 'ac') ? Orders.activeContract('${HID}', 'ac').con_id : 'x', report: JSON.stringify([{ outcome: 'fix', action: ['كمبروسر خربان'] }]) })`);
   throws(`apiEngAct('${adminTok}', '${wB}', 'fixto', { outcome: 'fix' })`, 'النتيجة الصحيحة');
   run(`apiEngAct('${adminTok}', '${wB}', 'fixto', { outcome: 'comp', note: 'الكمبروسر' })`);
