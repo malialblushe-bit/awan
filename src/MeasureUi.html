@@ -751,12 +751,15 @@ var TM={f:{},r:null,
   // إعادة العمل: الأقل أفضل، فالسهم معكوس اللون
   var rwAr=t.rw==null||t.prevRw==null?'':(function(){var d=Math.round((t.rw-t.prevRw)*10)/10;return !d?'<small class="tm-ar">'+T('= السابقة')+'</small>':'<small class="tm-ar" style="color:'+(d<0?'var(--cl-ex)':'var(--cl-lo)')+'">'+(d>0?'▲':'▼')+' '+Math.abs(d)+' '+T('عن السابقة')+'</small>'})();
   h+='<h3 style="font-size:15px;margin:16px 0 6px">'+T('المؤشرات الرئيسة')+'</h3><div class="tm-g">'+num(T('إجمالي العمليات'),t.total,T('المرفوعة في الفترة'))+num(T('المطابَقة'),t.closed,t.pm?F('+ {0} دورية',t.pm):T('أُغلقت بعد المطابقة'))+num(T('معدل إعادة العمل'),t.rw==null?'—':t.rw+'٪',F('{0} أُعيدت للتصحيح',t.reop),rwAr)+TM.card(T('رضا المتعاملين'),sat,PM.cls(sat,b),F('{0} تقييم',(m.P.sat||{}).n||0),TM.arr(sat,psat))+'</div>';
-  var R=[[T('الوحدات المتكرر أعطالها خلال 30 يوماً'),t.repeat+(t.repeat?' · '+TM.top(t.repTop):'')],[T('أكثر الأجزاء تعطلاً'),TM.top(t.parts)]];
+  var R=[[T('الوحدات المتكرر أعطالها خلال 30 يوماً'),t.repeat+(t.repeat?'<div class="tm-l">'+(t.repTop||[]).map(function(x){return '<div>'+esc(x.n)+' <span class="muted">('+x.c+')</span></div>'}).join('')+'</div>':'')],[T('أكثر الأجزاء تعطلاً'),TM.top(t.parts)]];
   if(ty==='ac')R.push([T('الاستبدالات الرئيسية'),t.repl]);
   if(ty==='el')R.push([T('قطع مستبدلة بقرار توريد'),t.repl],[T('الاحتجاز'),t.trapped+(X.rescueAvg?' · '+F('متوسط الإنقاذ {0}',X.rescueAvg):'')],[T('ساعات توقف المصاعد'),t.downH],[T('الصيانة الدورية'),(X.pm||0)+' '+T('من')+' '+(X.pmExp||0)]);
   if(ty==='sf')R.push([T('البلاغات حسب التصنيف'),T('حرج')+' '+t.sev.cr+' · '+T('متوسط')+' '+t.sev.md+' · '+T('بسيط')+' '+t.sev.mn],[T('قطع مستبدلة بقرار توريد'),t.repl],[T('ساعات توقف الأنظمة'),t.downH],[T('الفحص الدوري (أنظمة)'),(X.pm||0)+' '+T('من')+' '+(X.pmExp||0)]);
   R.push([T('الإجراءات التصحيحية'),t.ca+(t.caOpen?' · '+F('{0} مفتوح',t.caOpen):'')]);
   h+='<h3 style="font-size:15px;margin:16px 0 6px">'+T('المعلومات الفنية الرئيسة')+'</h3><table class="bill tm-t"><tbody>'+R.map(function(x){return '<tr><td>'+x[0]+'</td><td data-nt="1"><b>'+x[1]+'</b></td></tr>'}).join('')+'</tbody></table>';
+  // ملخص العمليات (الخدمات المنفذة بعددها) وكشف العمليات: بلا أسعار
+  if((t.svc||[]).length)h+='<h3 style="font-size:15px;margin:16px 0 6px">'+T('ملخص العمليات')+'</h3><table class="bill tm-t"><thead><tr><th>#</th><th>'+T('الخدمة المقدمة')+'</th><th>'+T('العدد')+'</th></tr></thead><tbody>'+t.svc.map(function(x,i){return '<tr><td>'+(i+1)+'</td><td data-nt="1">'+esc(x.n)+'</td><td><b>'+x.c+'</b></td></tr>'}).join('')+'</tbody></table>';
+  if((t.ops||[]).length)h+='<h3 style="font-size:15px;margin:16px 0 6px">'+T('كشف العمليات')+' ('+t.ops.length+')</h3><table class="bill tm-o"><thead><tr><th>#</th><th>'+T('رقم العملية')+'</th><th>'+T('تاريخ الإغلاق')+'</th><th>'+T('الموقع')+'</th><th>'+T('العطل')+'</th><th>'+T('الخدمة المقدمة')+'</th><th>'+T('النتيجة')+'</th></tr></thead><tbody>'+t.ops.map(function(o,i){return '<tr><td>'+(i+1)+'</td><td dir="ltr">'+esc(o.id)+'</td><td>'+dmyY(o.d)+'</td><td data-nt="1">'+esc(o.loc)+(r.hotels.length>1?'<br><span class="muted">'+esc(o.hotel)+'</span>':'')+'</td><td data-nt="1">'+esc(o.part||'—')+'</td><td data-nt="1">'+esc(o.acts.join('، ')||'—')+'</td><td>'+esc(T(o.oc||'—'))+(o.rw?' <span class="tm-rw">↺ '+T('أُعيدت')+'</span>':'')+'</td></tr>'}).join('')+'</tbody></table>';
   if(String(TM.f.note||'').trim())h+='<div class="tm-n"><b>'+T('ملاحظة مهندس الصيانة')+'</b><p>'+esc(TM.f.note).replace(/\n/g,'<br>')+'</p></div>';
   h+='<p class="small" style="margin:14px 0 0"><b>'+T('أُعد آلياً بواسطة نظام أعوان')+'</b> · '+dmyY(Date.now())+' '+hm(Date.now())+'</p>';
   if(TM.f.st)h+='<div class="dstamp">'+STAMP({label:'مطابق',name:W.b.me.name,role:W.b.me.role,date:Date.now(),size:112})+'</div>';
@@ -823,6 +826,7 @@ button.elv{cursor:pointer}button.elv:hover{background:var(--mist)}
 .tm-k{display:flex;flex-direction:column;gap:3px;border-radius:10px;padding:10px 12px;border:1px solid var(--line)}
 .tm-k span{font-size:12px;color:var(--ink2)}.tm-k b{font-size:24px;line-height:1.1}.tm-k.big b{font-size:30px}.tm-k small{font-size:11.5px;color:var(--muted)}.tm-k .pill{align-self:flex-start}
 .tm-ar{font-weight:600}
+.tm-l div{font-weight:600;margin-top:2px}.tm-o{font-size:12.5px}.tm-o td,.tm-o th{padding:6px 5px!important;vertical-align:top}.tm-o tr{break-inside:avoid}.tm-rw{color:var(--cl-lo);font-weight:700;white-space:nowrap}
 .tm-t td:first-child{width:42%;color:var(--ink2)}
 .tm-n{margin-top:12px;border-inline-start:4px solid var(--gold);background:var(--bg);border-radius:8px;padding:8px 12px}.tm-n p{margin:4px 0 0;font-size:13.5px}
 </style>

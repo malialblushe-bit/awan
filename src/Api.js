@@ -793,12 +793,18 @@ function apiTechMatch(token, conId, hotelId, from, to) {
   var key = function (o) { return o.hotel_id + '|' + o.floor_id + '|' + o.room + '|' + (o.type === 'el' ? o.equip : (o.equip || '')); };
   var label = function (o) { var v = Orders.view(R, o, false); return (o.type === 'ac' && o.equip ? o.equip + ' · ' : '') + v.loc + (scope.length > 1 ? ' · ' + v.hotel : ''); };
   var rep = {}, a = new Date(from + 'T00:00:00+03:00').getTime(), b = new Date(to + 'T23:59:59+03:00').getTime();
+  var ops = [], svc = {}, OCN = { fix: 'إصلاح', ok: 'سليم', comp: 'استبدال رئيسي', diag: 'يحتاج قطعة', report: 'تقرير فني', visit: 'زيارة', lead: 'تقرير القائد' };
   L.forEach(function (o) {
     if (o.kind === 'periodic') { pmN++; return; }
     corr++;
     if (Number(o.reopens) > 0) reop++;
     var rs = reps(o), last = null; rs.forEach(function (r) { if (r.part || (r.cause && r.cause.length)) last = r; });
     if (last) { if (last.part) parts[last.part] = (parts[last.part] || 0) + 1; (last.cause || []).forEach(function (c) { causes[c] = (causes[c] || 0) + 1; }); }
+    // كشف العمليات بلا أسعار: الخدمات من آخر تقرير فيه إجراء (بعددها)، والنتيجة من آخر تقرير
+    var la = null; rs.forEach(function (r) { if (r.action && r.action.length) la = r; });
+    var acts = la ? la.action.map(function (x) { var q = qtyOf_(la, x); svc[x] = (svc[x] || 0) + q; return q > 1 ? x + ' × ' + q : x; }) : [];
+    var lr = rs[rs.length - 1] || {}, vw = Orders.view(R, o, false);
+    ops.push({ id: o.wo_id, d: Orders.ms(o.closed_at), loc: (o.type === 'ac' && o.equip ? o.equip + ' · ' : '') + vw.loc, hotel: vw.hotel, part: (last && last.part) || '', acts: acts, oc: OCN[lr.outcome] || '', rw: Number(o.reopens) > 0 });
     if (rs.some(function (r) { return r.outcome === 'comp'; }) || ((o.decision === 'con' || o.decision === 'own') && rs.some(function (r) { return r.outcome === 'fix'; }))) repl++;
     if (o.type === 'sf' && sev[o.sev] != null) sev[o.sev]++;
     if (Orders.truthy(o.trapped)) trapped++;
@@ -814,7 +820,7 @@ function apiTechMatch(token, conId, hotelId, from, to) {
     con: { id: conId, name: con.name, type: con.type }, from: from, to: to, prev: { from: pFrom, to: pTo, score: pm ? pm.score : null, P: pm ? pm.P : null },
     hlist: hlist, hotels: scope.map(function (h) { return (R.hotels[h] || {}).name || h; }),
     m: { score: m.score, cls: m.cls, small: m.small, used: m.used, P: m.P, V: m.V, N: m.N, bands: m.bands, th: m.th, X: m.X },
-    t: { total: raised(from, to), rw: corr ? Math.round(1000 * reop / corr) / 10 : null, prevRw: prevRw, closed: corr, pm: pmN, reop: reop, parts: top(parts), causes: top(causes), repeat: Object.keys(rep).length, repTop: top(rep), repl: repl, leaks: leaks, sev: sev, trapped: trapped, downH: Math.round(downH), ca: m.X.ca || 0, caOpen: m.X.caOpen || 0 }
+    t: { ops: ops.sort(function (x, y) { return x.d - y.d; }), svc: top(svc, 99), total: raised(from, to), rw: corr ? Math.round(1000 * reop / corr) / 10 : null, prevRw: prevRw, closed: corr, pm: pmN, reop: reop, parts: top(parts), causes: top(causes), repeat: Object.keys(rep).length, repTop: top(rep), repl: repl, leaks: leaks, sev: sev, trapped: trapped, downH: Math.round(downH), ca: m.X.ca || 0, caOpen: m.X.caOpen || 0 }
   };
 }
 
