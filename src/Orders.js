@@ -211,6 +211,7 @@ var Orders = (function () {
     if ((oc === 'comp' || oc === 'diag') && (o.decision === 'con' || o.decision === 'own')) throw new Error('هذه العملية معتمدة للتركيب. سجّل الإصلاح.');
 
     // التكييف في الفندق المضبوط: الوحدة من وحدات الموقع فقط، لا كتابة حرة (بلاغ 3 ديسمبر: «مكان الأكل في R1»)
+    if (o.type === 'ac' && o.equip && d.equip && d.equip !== o.equip && oc !== 'pm' && acCoded_(o.hotel_id) && roomUnits_(o.hotel_id, o.floor_id, o.room).indexOf(o.equip) !== -1) throw new Error('هذا الطلب لوحدة محددة: ' + o.equip + '.');
     if (o.type === 'ac' && d.equip && d.equip !== o.equip && oc !== 'pm' && acCoded_(o.hotel_id)) {
       var uL = roomUnits_(o.hotel_id, o.floor_id, o.room);
       if (uL.length && uL.indexOf(d.equip) === -1) throw new Error('اختر الوحدة من قائمة وحدات الموقع.');

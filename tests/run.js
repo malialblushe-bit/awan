@@ -1977,7 +1977,16 @@ t('التكييف: عدد الخدمة المتكررة في الوحدة (1–3
   run(`apiEngAct('${engTok}', '${id}', 'close', { sat: 'good' })`);
   const con = run(`Db.get('WorkOrders', '${id}').con_id`), today = run(`Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd')`);
   const st = run(`apiStatement('${engTok}', '${con}', 'all', '${today}', '${today}')`);
-  const o = st.orders.find(x => x.id === '${id}'.replace('${id}', id)); eq(o.acts[0], R1 + ' × 2'); eq(o.prices[0], Number(pr[R1]) * 2);
+  const o = st.orders.find(x => x.id === '${id}'.replace('${id}', id));
+  // الطلب المرفوع بوحدة محددة في فندق مضبوط: لا يختار الفني وحدة أخرى
+  const rm = run(`Db.find('Rooms', function (r) { return r.hotel_id === '${s1.hotel_id}' && Orders.csv(r.ac_units).length > 1; })`);
+  if (rm) {
+    run(`apiAdmAcCode('${adminTok}', '${s1.hotel_id}', true)`); const uu = run(`Orders.csv(Db.get('Rooms', '${rm.room_id}').ac_units)`);
+    const iL = run(`Orders.create({ hotel_id: '${s1.hotel_id}', type: 'ac', floor_id: '${rm.floor_id}', room: '${rm.number}', equip: '${uu[0]}', symptom: 'لا يبرد' }, 'اختبار').order.wo_id`);
+    run(`Db.update('WorkOrders', '${iL}', { arrived_at: new Date() })`);
+    throws(`apiConAct('${acTok}', 'submit', '${iL}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: '${uu[1]}', sym: 'لا يبرد', part: 'المروحة', cause: ['تآكل طبيعي'], action: ${JSON.stringify([R1])} })`, 'لوحدة محددة');
+    run(`Db.update('WorkOrders', '${iL}', { status: 'closed' })`); run(`apiAdmAcCode('${adminTok}', '${s1.hotel_id}', false)`);
+  } eq(o.acts[0], R1 + ' × 2'); eq(o.prices[0], Number(pr[R1]) * 2);
   eq(o.amount, Number(pr[R1]) * 2 + Number(pr[N1]));
 });
 
