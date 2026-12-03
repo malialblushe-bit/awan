@@ -759,6 +759,65 @@ function apiMonthClose(token, type, conId, hotelId, month) {
   return r;
 }
 
+/**
+ * كشف المطابقة الفنية (قرار صاحب المشروع 3 ديسمبر): وثيقة مستقلة عن الكشف المالي، صفحة واحدة بلا أسعار:
+ * المؤشرات الرئيسة (من القياس نفسه، مع الفترة السابقة المساوية للمقارنة) والمعلومات الفنية الرئيسة. التفاصيل مرجعها اللوحات.
+ */
+function apiTechMatch(token, conId, hotelId, from, to) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(from)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(to)) || to < from) throw new Error('حدّد الفترة: من تاريخ إلى تاريخ.');
+  var s = Auth.need(token, STAFF_ROLES), R = Orders.refs(), con = R.cons[conId];
+  if (!con || ['ac', 'el', 'sf'].indexOf(con.type) === -1) throw new Error('المتعهد غير موجود.');
+  var ch = {}; R.contracts.forEach(function (c) { if (c.con_id === conId) Orders.csv(c.hotel_ids).forEach(function (h) { ch[h] = 1; }); });
+  var scope = scopeHotels_(s, R).filter(function (h) { return ch[h]; });
+  var hlist = scope.map(function (h) { return { id: h, name: (R.hotels[h] || {}).name || h }; });
+  if (hotelId && hotelId !== 'all') scope = scope.filter(function (h) { return h === hotelId; });
+  if (!scope.length) throw new Error('لا فنادق لهذا المتعهد ضمن نطاقك.');
+  var day = function (t) { return t ? Utilities.formatDate(new Date(t), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
+  var m = Ops.metrics(con, scope, from, to);
+  // الفترة السابقة المساوية
+  var a0 = new Date(from + 'T12:00:00Z').getTime(), n = Math.round((new Date(to + 'T12:00:00Z').getTime() - a0) / 864e5) + 1;
+  var pTo = new Date(a0 - 864e5).toISOString().slice(0, 10), pFrom = new Date(a0 - n * 864e5).toISOString().slice(0, 10), pm = null;
+  try { pm = Ops.metrics(con, scope, pFrom, pTo); } catch (e) { pm = null; }
+  // العمليات المغلقة بعد المطابقة في الفترة (بتاريخ الإغلاق)، بلا الموقوفة
+  var inSt = function (o) { var d = day(o.closed_at); return o.con_id === conId && o.status === 'closed' && scope.indexOf(o.hotel_id) !== -1 && d >= from && d <= to; };
+  var archFrom = day(new Date(Date.now() - ARCHIVE_DAYS * 864e5));
+  var all = Db.all('WorkOrders', function (o) { return o.con_id === conId && scope.indexOf(o.hotel_id) !== -1; });
+  var L = all.filter(inSt).concat(from < archFrom ? Db.all('WorkOrdersArchive', inSt) : []);
+  // إجمالي العمليات المرفوعة في الفترة (بلا الموقوفة والدورية)، ومعدل إعادة العمل في الفترة السابقة للمقارنة
+  var raised = function (f0, t0) { return all.filter(function (o) { var d = day(o.created_at); return d >= f0 && d <= t0 && o.decision !== 'stop' && o.kind !== 'periodic'; }).length; };
+  var prevL = all.filter(function (o) { var d = day(o.closed_at); return o.status === 'closed' && o.kind !== 'periodic' && d >= pFrom && d <= pTo; });
+  var prevRw = prevL.length ? Math.round(1000 * prevL.filter(function (o) { return Number(o.reopens) > 0; }).length / prevL.length) / 10 : null;
+  var reps = function (o) { var r = o.report; if (typeof r === 'string') { try { r = JSON.parse(r); } catch (e) { r = []; } } return (Array.isArray(r) ? r : (r ? [r] : [])).filter(function (x) { return x && !x.void; }); };
+  var top = function (obj, k) { return Object.keys(obj).sort(function (x, y) { return obj[y] - obj[x]; }).slice(0, k || 3).map(function (x) { return { n: x, c: obj[x] }; }); };
+  var parts = {}, causes = {}, repl = 0, reop = 0, freon = {}, sev = { cr: 0, md: 0, mn: 0 }, trapped = 0, downH = 0, pmN = 0, corr = 0;
+  var key = function (o) { return o.hotel_id + '|' + o.floor_id + '|' + o.room + '|' + (o.type === 'el' ? o.equip : (o.equip || '')); };
+  var label = function (o) { var v = Orders.view(R, o, false); return (o.type === 'ac' && o.equip ? o.equip + ' · ' : '') + v.loc + (scope.length > 1 ? ' · ' + v.hotel : ''); };
+  var rep = {}, a = new Date(from + 'T00:00:00+03:00').getTime(), b = new Date(to + 'T23:59:59+03:00').getTime();
+  L.forEach(function (o) {
+    if (o.kind === 'periodic') { pmN++; return; }
+    corr++;
+    if (Number(o.reopens) > 0) reop++;
+    var rs = reps(o), last = null; rs.forEach(function (r) { if (r.part || (r.cause && r.cause.length)) last = r; });
+    if (last) { if (last.part) parts[last.part] = (parts[last.part] || 0) + 1; (last.cause || []).forEach(function (c) { causes[c] = (causes[c] || 0) + 1; }); }
+    if (rs.some(function (r) { return r.outcome === 'comp'; }) || ((o.decision === 'con' || o.decision === 'own') && rs.some(function (r) { return r.outcome === 'fix'; }))) repl++;
+    if (o.type === 'sf' && sev[o.sev] != null) sev[o.sev]++;
+    if (Orders.truthy(o.trapped)) trapped++;
+    if (o.type === 'ac' && rs.some(function (r) { return (r.action || []).some(function (x) { return /^تعبئة فريون/.test(x); }); })) (freon[key(o)] = freon[key(o)] || []).push(Orders.ms(o.closed_at));
+    // تكرار عطل الموقع (الوحدة) خلال 30 يوماً قبله
+    var ct = Orders.ms(o.created_at), k = key(o);
+    if (all.some(function (x) { return x.wo_id !== o.wo_id && x.kind !== 'periodic' && x.decision !== 'stop' && key(x) === k && Orders.ms(x.created_at) < ct && ct - Orders.ms(x.created_at) <= 30 * 864e5; })) { var lb = label(o); rep[lb] = (rep[lb] || 0) + 1; }
+  });
+  // التوقف (المصاعد والسلامة): ساعات التوقف داخل الفترة لكل العمليات لا المغلقة فقط
+  if (con.type !== 'ac') all.forEach(function (o) { var f = Orders.ms(o.down_from); if (!f) return; var t = Orders.ms(o.down_to) || Date.now(); var x0 = Math.max(f, a), x1 = Math.min(t, b); if (x1 > x0) downH += (x1 - x0) / 36e5; });
+  var leaks = Object.keys(freon).filter(function (k) { var t = freon[k].sort(); for (var i = 1; i < t.length; i++) if (t[i] - t[i - 1] <= 30 * 864e5) return true; return false; }).length;
+  return {
+    con: { id: conId, name: con.name, type: con.type }, from: from, to: to, prev: { from: pFrom, to: pTo, score: pm ? pm.score : null, P: pm ? pm.P : null },
+    hlist: hlist, hotels: scope.map(function (h) { return (R.hotels[h] || {}).name || h; }),
+    m: { score: m.score, cls: m.cls, small: m.small, used: m.used, P: m.P, V: m.V, N: m.N, bands: m.bands, th: m.th, X: m.X },
+    t: { total: raised(from, to), rw: corr ? Math.round(1000 * reop / corr) / 10 : null, prevRw: prevRw, closed: corr, pm: pmN, reop: reop, parts: top(parts), causes: top(causes), repeat: Object.keys(rep).length, repTop: top(rep), repl: repl, leaks: leaks, sev: sev, trapped: trapped, downH: Math.round(downH), ca: m.X.ca || 0, caOpen: m.X.caOpen || 0 }
+  };
+}
+
 function apiStatement(token, conId, hotelId, from, to) {
   // الفترة بتاريخ الإغلاق (المطابقة): من–إلى شاملة؛ أو شهر كامل إن جاء «YYYY-MM» وحده
   if (/^\d{4}-\d{2}$/.test(String(from)) && !to) {

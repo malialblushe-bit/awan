@@ -1990,6 +1990,15 @@ t('التكييف: عدد الخدمة المتكررة في الوحدة (1–3
   eq(o.amount, Number(pr[R1]) * 2 + Number(pr[N1]));
 });
 
+t('كشف المطابقة الفنية: المؤشرات الرئيسة والمعلومات الفنية بلا أسعار، واختيار الفندق', () => {
+  const s1 = run(`Auth.need('${acTok}', ['contractor'])`), con = run(`Db.get('Contractors', '${s1.id}')`) || run(`Db.find('Contractors', function (c) { return c.type === 'ac'; })`);
+  const today = run(`Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd')`);
+  const r = run(`apiTechMatch('${engTok}', '${con.con_id}', 'all', '${today.slice(0, 8)}01', '${today}')`);
+  eq(r.con.type, 'ac'); eq(typeof r.t.total, 'number'); eq(r.t.closed >= 1, true); eq(Array.isArray(r.hlist), true);
+  eq(JSON.stringify(r).indexOf('"price"'), -1);
+  throws(`apiTechMatch('${engTok}', '${con.con_id}', 'all', '2026-12-05', '2026-12-01')`, 'الفترة');
+});
+
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {
   const cap = run(`apiAdmLaunchInventory('${adminTok}')`).cap; eq(cap.drive.pct, 21.3); eq(cap.cells.limit, 10000000); if (!(cap.cells.used > 0)) throw new Error('cells');
   throws(`apiAdmLaunchInventory('${engTok}')`, '');

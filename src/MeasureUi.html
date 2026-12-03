@@ -733,6 +733,46 @@ var BLD={tw:'',f:'all',
   var sub='<div class="subnav" role="tablist">'+[['','العمليات'],['bld','حالة المبنى']].map(function(q){return '<button role="tab" class="'+((W.ov||'')===q[0]?'on':'')+'" data-v="'+q[0]+'" onclick="W.ov=this.dataset.v;W.mdet=0;render()">'+T(q[1])+'</button>'}).join('')+'</div>';
   if(W.ov==='bld')return '<div class="stack">'+sub+BLD.view()+'</div>';
   return sub+ov.apply(this,arguments)}})();
+// ═════════ كشف المطابقة الفنية (قرار صاحب المشروع 3 ديسمبر): مستقل عن الكشف المالي، صفحة واحدة بلا أسعار —
+// المؤشرات الرئيسة ومقارنتها بالفترة السابقة، والمعلومات الفنية الرئيسة؛ والتفاصيل مرجعها اللوحات. ختم «مطابق» اختياري عند الطباعة، بلا توقيعات.
+var TM={f:{},r:null,
+ open:function(cid){TM.f={con:cid,h:'all',st:1,note:''};var r=STM.rng('month');TM.load(r[0],r[1])},
+ load:function(a,b){call('apiTechMatch',S.tok,TM.f.con,TM.f.h,a,b).then(function(r){TM.r=r;W.modal=TM.view;render()})},
+ go:function(h){TM.f.h=h;TM.load(TM.r.from,TM.r.to)},
+ fd:function(d){return String(d).split('-').reverse().join('/')},
+ arr:function(v,p){if(v==null||p==null)return '';var d=Math.round((v-p)*10)/10;if(!d)return '<small class="tm-ar">'+T('= السابقة')+'</small>';return '<small class="tm-ar" style="color:'+(d>0?'var(--cl-ex)':'var(--cl-lo)')+'">'+(d>0?'▲':'▼')+' '+Math.abs(d)+' '+T('عن السابقة')+'</small>'},
+ card:function(lbl,v,c,sub,ar,big){var x=PM.CL[c]||['','var(--navy)','var(--bg)'];return '<div class="tm-k'+(big?' big':'')+'" style="background:'+(x[2]||'var(--bg)')+'"><span>'+lbl+'</span><b style="color:'+x[1]+'">'+(v==null?'—':v+'٪')+'</b>'+(c?PM.badge(c):'')+(sub?'<small>'+sub+'</small>':'')+(ar||'')+'</div>'},
+ top:function(L){return (L||[]).length?L.map(function(x){return esc(x.n)+' <span class="muted">('+x.c+')</span>'}).join('، '):'—'},
+ doc:function(){var r=TM.r,m=r.m,t=r.t,X=m.X||{},pp=(r.prev&&r.prev.P)||{},b=m.bands||{},ty=r.con.type;
+  var h='<div class="row" style="align-items:flex-start;border-bottom:3px solid var(--navy);padding-bottom:10px">'+STM.brand(T('كشف المطابقة الفنية'))+'<div style="text-align:end" class="small"><b>'+T('الفترة:')+' <bdi>'+TM.fd(r.from)+'</bdi> '+T('إلى')+' <bdi>'+TM.fd(r.to)+'</bdi></b><br>'+F('تاريخ الإصدار: {0}',dmyY(Date.now()))+'</div></div>';
+  h+='<p class="small" style="margin:8px 0 0;color:var(--ink2)">'+T('خلاصة فنية للعمليات في الفترة. التفاصيل في لوحات أعوان.')+'</p>';
+  h+='<div class="kv" style="margin-top:12px"><div><span>'+T('المتعهد')+'</span><b data-nt="1">'+esc(r.con.name)+'</b></div><div><span>'+T('النوع')+'</span><b>'+TYPE[ty]+'</b></div><div><span>'+T('الفندق')+'</span><b>'+esc(r.hotels.join('، '))+'</b></div></div>';
+  var sat=(m.P.sat||{}).v,psat=(pp.sat||{}).v,num=function(lbl,v,sub,ar){return '<div class="tm-k"><span>'+lbl+'</span><b style="color:var(--navy)">'+v+'</b>'+(sub?'<small>'+sub+'</small>':'')+(ar||'')+'</div>'};
+  // إعادة العمل: الأقل أفضل، فالسهم معكوس اللون
+  var rwAr=t.rw==null||t.prevRw==null?'':(function(){var d=Math.round((t.rw-t.prevRw)*10)/10;return !d?'<small class="tm-ar">'+T('= السابقة')+'</small>':'<small class="tm-ar" style="color:'+(d<0?'var(--cl-ex)':'var(--cl-lo)')+'">'+(d>0?'▲':'▼')+' '+Math.abs(d)+' '+T('عن السابقة')+'</small>'})();
+  h+='<h3 style="font-size:15px;margin:16px 0 6px">'+T('المؤشرات الرئيسة')+'</h3><div class="tm-g">'+num(T('إجمالي العمليات'),t.total,T('المرفوعة في الفترة'))+num(T('المطابَقة'),t.closed,t.pm?F('+ {0} دورية',t.pm):T('أُغلقت بعد المطابقة'))+num(T('معدل إعادة العمل'),t.rw==null?'—':t.rw+'٪',F('{0} أُعيدت للتصحيح',t.reop),rwAr)+TM.card(T('رضا المتعاملين'),sat,PM.cls(sat,b),F('{0} تقييم',(m.P.sat||{}).n||0),TM.arr(sat,psat))+'</div>';
+  var R=[[T('الوحدات المتكرر أعطالها خلال 30 يوماً'),t.repeat+(t.repeat?' · '+TM.top(t.repTop):'')],[T('أكثر الأجزاء تعطلاً'),TM.top(t.parts)]];
+  if(ty==='ac')R.push([T('الاستبدالات الرئيسية'),t.repl]);
+  if(ty==='el')R.push([T('قطع مستبدلة بقرار توريد'),t.repl],[T('الاحتجاز'),t.trapped+(X.rescueAvg?' · '+F('متوسط الإنقاذ {0}',X.rescueAvg):'')],[T('ساعات توقف المصاعد'),t.downH],[T('الصيانة الدورية'),(X.pm||0)+' '+T('من')+' '+(X.pmExp||0)]);
+  if(ty==='sf')R.push([T('البلاغات حسب التصنيف'),T('حرج')+' '+t.sev.cr+' · '+T('متوسط')+' '+t.sev.md+' · '+T('بسيط')+' '+t.sev.mn],[T('قطع مستبدلة بقرار توريد'),t.repl],[T('ساعات توقف الأنظمة'),t.downH],[T('الفحص الدوري (أنظمة)'),(X.pm||0)+' '+T('من')+' '+(X.pmExp||0)]);
+  R.push([T('الإجراءات التصحيحية'),t.ca+(t.caOpen?' · '+F('{0} مفتوح',t.caOpen):'')]);
+  h+='<h3 style="font-size:15px;margin:16px 0 6px">'+T('المعلومات الفنية الرئيسة')+'</h3><table class="bill tm-t"><tbody>'+R.map(function(x){return '<tr><td>'+x[0]+'</td><td data-nt="1"><b>'+x[1]+'</b></td></tr>'}).join('')+'</tbody></table>';
+  if(String(TM.f.note||'').trim())h+='<div class="tm-n"><b>'+T('ملاحظة مهندس الصيانة')+'</b><p>'+esc(TM.f.note).replace(/\n/g,'<br>')+'</p></div>';
+  h+='<p class="small" style="margin:14px 0 0"><b>'+T('أُعد آلياً بواسطة نظام أعوان')+'</b> · '+dmyY(Date.now())+' '+hm(Date.now())+'</p>';
+  if(TM.f.st)h+='<div class="dstamp">'+STAMP({label:'مطابق',name:W.b.me.name,role:W.b.me.role,date:Date.now(),size:112})+'</div>';
+  return h},
+ view:function(){var r=TM.r,hs=r.hlist||[];
+  var h='<div class="modal stmt-wrap"><div role="dialog" aria-modal="true" style="max-width:860px"><div class="row no-print"><h2 style="font-size:18px">'+T('كشف المطابقة الفنية')+'</h2><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox"'+(TM.f.st?' checked':'')+' onchange="TM.f.st=this.checked?1:0;render()"> '+T('بختم «مطابق»')+'</label><button class="btn btn-p sm" onclick="TM.print()">'+T('طباعة')+'</button><button class="btn btn-o sm" onclick="W.modal=null;render()">'+T('إغلاق')+'</button></div></div>';
+  if(hs.length>1)h+='<div class="chips no-print" style="align-items:center"><span class="small muted">'+T('الكشف لفندق:')+'</span>'+[{id:'all',name:T('كل الفنادق')}].concat(hs).map(function(x){return '<button class="chip'+(TM.f.h===x.id?' on':'')+'" style="min-height:36px" data-id="'+x.id+'" onclick="TM.go(this.dataset.id)">'+esc(x.name)+'</button>'}).join('')+'</div>';
+  h+='<div class="card no-print stack" style="background:var(--bg);border:0;gap:10px">'+STM.chips('TM.load')+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><div><label class="lbl" for="tm_f">'+T('من')+'</label><input id="tm_f" type="date" class="inp" style="min-height:42px" value="'+r.from+'"></div><div><label class="lbl" for="tm_t">'+T('إلى')+'</label><input id="tm_t" type="date" class="inp" style="min-height:42px" value="'+r.to+'"></div><button class="btn btn-p sm" onclick="TM.load($(\'#tm_f\').value,$(\'#tm_t\').value)">'+T('عرض الفترة')+'</button></div><p class="small muted" style="margin:0">'+T('الفترة بتاريخ إغلاق العملية بعد المطابقة، والمؤشرات بشهر رفعها.')+'</p><textarea class="inp" rows="2" placeholder="'+T('ملاحظة مهندس الصيانة (اختيارية، تظهر في الكشف)')+'" oninput="TM.f.note=this.value">'+esc(TM.f.note||'')+'</textarea><button class="btn btn-o sm" style="align-self:flex-start" onclick="render()">'+T('إدراج الملاحظة')+'</button></div>';
+  return h+'<div class="stmt tm">'+TM.doc()+'</div></div></div>'},
+ print:function(){printDoc(null,T('كشف المطابقة الفنية'),'.tm-g{display:grid!important;grid-template-columns:repeat(4,1fr)!important}.kv{grid-template-columns:repeat(3,1fr)!important}',' <div class="stmt tm">'+TM.doc()+'</div>')}};
+// زر «كشف المطابقة الفنية» لمتعهدي التكييف والمصاعد والسلامة في «سجل الإنجاز ← الكشوف» (للفريق)
+(function(){var ol=RPT.list,oo=RPT.open;
+ RPT.list=function(){var L=ol(),out=[],seen={};L.forEach(function(x){out.push(x);if(x.c.type==='ac'&&!seen[x.c.id]){seen[x.c.id]=1;out.push({c:x.c,go:'tm',t:'كشف المطابقة الفنية'})}});
+  if(S.mode!=='sup')(W.b&&W.b.cons||[]).forEach(function(c){if((c.type==='el'||c.type==='sf')&&!seen[c.id]){seen[c.id]=1;out.push({c:c,go:'tm',t:'كشف المطابقة الفنية'})}});return out};
+ RPT.open=function(i){var x=RPT.list()[i];if(x&&x.go==='tm')return TM.open(x.c.id);return oo(i)}})();
+
 </script>
 <style>
 .pcr .rpw{width:100%;border-collapse:collapse}.pcr .rpw>thead>tr>td,.pcr .rpw>tbody>tr>td{padding:0}
@@ -779,4 +819,10 @@ button.elv{cursor:pointer}button.elv:hover{background:var(--mist)}
 .prc-q{font-weight:600;font-size:12px;color:var(--goldD)}
 .prc-n{margin-top:14px;font-size:11px;color:var(--muted);border-top:1px dashed var(--bd);padding-top:8px}
 .prc-t tr{break-inside:avoid}
+.tm-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.tm-k{display:flex;flex-direction:column;gap:3px;border-radius:10px;padding:10px 12px;border:1px solid var(--line)}
+.tm-k span{font-size:12px;color:var(--ink2)}.tm-k b{font-size:24px;line-height:1.1}.tm-k.big b{font-size:30px}.tm-k small{font-size:11.5px;color:var(--muted)}.tm-k .pill{align-self:flex-start}
+.tm-ar{font-weight:600}
+.tm-t td:first-child{width:42%;color:var(--ink2)}
+.tm-n{margin-top:12px;border-inline-start:4px solid var(--gold);background:var(--bg);border-radius:8px;padding:8px 12px}.tm-n p{margin:4px 0 0;font-size:13.5px}
 </style>
