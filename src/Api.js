@@ -793,6 +793,9 @@ function apiTechMatch(token, conId, hotelId, from, to) {
   var key = function (o) { return o.hotel_id + '|' + o.floor_id + '|' + o.room + '|' + (o.type === 'el' ? o.equip : (o.equip || '')); };
   var label = function (o) { var v = Orders.view(R, o, false); return (o.type === 'ac' && o.equip ? o.equip + ' · ' : '') + v.loc + (scope.length > 1 ? ' · ' + v.hotel : ''); };
   var rep = {}, a = new Date(from + 'T00:00:00+03:00').getTime(), b = new Date(to + 'T23:59:59+03:00').getTime();
+  // أسماء الخدمات موحّدة كالكشف المالي (الربط والدمج، ثم اسم العقد)، فتتطابق الأعداد بين الكشفين
+  var rsv = svcResolver_(), cn = {}; R.contracts.forEach(function (c) { if (c.con_id === conId) Object.keys(pricesOf_(c)).concat(svcOf_(c).map(function (x) { return x.ar; })).forEach(function (k) { cn[svcNorm_(k)] = k; }); });
+  var sname = function (x) { var a = rsv(x); return cn[svcNorm_(a)] || a; };
   var ops = [], svc = {}, OCN = { fix: 'إصلاح', ok: 'سليم', comp: 'استبدال رئيسي', diag: 'يحتاج قطعة', report: 'تقرير فني', visit: 'زيارة', lead: 'تقرير القائد' };
   L.forEach(function (o) {
     if (o.kind === 'periodic') { pmN++; return; }
@@ -802,7 +805,7 @@ function apiTechMatch(token, conId, hotelId, from, to) {
     if (last) { if (last.part) parts[last.part] = (parts[last.part] || 0) + 1; (last.cause || []).forEach(function (c) { causes[c] = (causes[c] || 0) + 1; }); }
     // كشف العمليات بلا أسعار: الخدمات من آخر تقرير فيه إجراء (بعددها)، والنتيجة من آخر تقرير
     var la = null; rs.forEach(function (r) { if (r.action && r.action.length) la = r; });
-    var acts = la ? la.action.map(function (x) { var q = qtyOf_(la, x); svc[x] = (svc[x] || 0) + q; return q > 1 ? x + ' × ' + q : x; }) : [];
+    var acts = la ? la.action.map(function (x) { var q = qtyOf_(la, x), nm = sname(x); svc[nm] = (svc[nm] || 0) + q; return q > 1 ? nm + ' × ' + q : nm; }) : [];
     var lr = rs[rs.length - 1] || {}, vw = Orders.view(R, o, false);
     ops.push({ id: o.wo_id, d: Orders.ms(o.closed_at), loc: (o.type === 'ac' && o.equip ? o.equip + ' · ' : '') + vw.loc, hotel: vw.hotel, part: (last && last.part) || '', acts: acts, oc: OCN[lr.outcome] || '', rw: Number(o.reopens) > 0 });
     if (rs.some(function (r) { return r.outcome === 'comp'; }) || ((o.decision === 'con' || o.decision === 'own') && rs.some(function (r) { return r.outcome === 'fix'; }))) repl++;
