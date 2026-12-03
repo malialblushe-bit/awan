@@ -802,7 +802,7 @@ function statementCore_(scope, conId, from, to) {
     .sort(function (a, b) { return Orders.ms(a.closed_at) - Orders.ms(b.closed_at); })
     .forEach(function (o) {
       var reps = o.report; if (typeof reps === 'string') { try { reps = JSON.parse(reps); } catch (e) { reps = []; } }
-      var acts = null; (Array.isArray(reps) ? reps : [reps]).forEach(function (r) { if (r && r.action && r.action.length) acts = r.action; });
+      var acts = null; (Array.isArray(reps) ? reps : [reps]).forEach(function (r) { if (r && !r.void && r.action && r.action.length) acts = r.action; });
       if (!acts) return;
       // الاستبدال المسدد قبل الإصلاح (تاريخ سداد بلا «إصلاح قبل السداد») لا يُطالب به في الكشف (قرار 29 نوفمبر)
       var amount = 0, pn = pnorm(cprice(o)), shown = [], prs = [], pds = [], oPaid = !!Orders.ms(o.paid_at) && !Orders.truthy(o.pay_pending);

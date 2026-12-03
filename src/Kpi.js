@@ -125,7 +125,7 @@ var Kpi = (function () {
       // الكشف الشهري: خدمات آخر تقرير فيه إجراء، للعمليات المغلقة بعد المطابقة فقط (لا تُحسب إعادة التسليم مرتين)
       if (o.status === 'closed') {
         var lastAct = null;
-        (reps || []).forEach(function (r) { if (r && r.action && r.action.length) lastAct = r.action; });
+        (reps || []).forEach(function (r) { if (r && !r.void && r.action && r.action.length) lastAct = r.action; });
         (lastAct || []).forEach(function (a) { bump_(d.acts, canon(o.type, 'action', a)); });
       }
       var part = '', cause = [], sym = '';

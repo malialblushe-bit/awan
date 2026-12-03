@@ -1913,6 +1913,14 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   const dA = run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '${fr.number} 2')`); eq(dA.wo_id, wA);
   run(`Orders.addToDup(Db.get('WorkOrders', '${wA}'), 'x', 'لا يبرد', '', false, [], '', '${fr.number} 2')`); eq(run(`Db.get('WorkOrders', '${wA}').equip`), fr.number + ' 2');
   run(`Db.update('WorkOrders', '${wA}', { status: 'closed' })`);
+  // إعادة لتصحيح النتيجة: «تم الإصلاح» والعطل كمبروسر ← يعود للمتعهد بنتيجة الاستبدال، والتقرير الخاطئ يُلغى من الكشف، ويُحسب في الموثوقية
+  const wB = run(`Orders.create({ hotel_id: '${HID}', type: 'ac', kind: 'corrective', source: 'engineer', floor_id: '${fr.floor_id}', room: '${fr.number}', equip: '${fr.number} 3', symptom: 'لا يبرد' }, 't').order.wo_id`);
+  run(`Db.update('WorkOrders', '${wB}', { status: 'matching', con_id: Orders.activeContract('${HID}', 'ac') ? Orders.activeContract('${HID}', 'ac').con_id : 'x', report: JSON.stringify([{ outcome: 'fix', action: ['كمبروسر خربان'] }]) })`);
+  throws(`apiEngAct('${adminTok}', '${wB}', 'fixto', { outcome: 'fix' })`, 'النتيجة الصحيحة');
+  run(`apiEngAct('${adminTok}', '${wB}', 'fixto', { outcome: 'comp', note: 'الكمبروسر' })`);
+  const oB = run(`Db.get('WorkOrders', '${wB}')`); eq(oB.status, 'in_progress'); eq(oB.fixto, 'comp'); eq(Number(oB.reopens), 1);
+  eq(JSON.parse(oB.report)[0].void, 1); eq(/تصحيح النتيجة/.test(oB.reject_reason), true);
+  run(`Db.update('WorkOrders', '${wB}', { status: 'closed' })`);
   // اعتماد نظام واحد: لا يمس غيره
   const egN = U.filter(u => u.sys === 'eg').length;
   const st3 = run(`apiAdmSafetyCfg('${adminTok}', '${HID}', { ge: { gens: 2, ats: 1, fuel: 1, feeds: [] } }, 'ge')`);

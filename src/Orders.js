@@ -256,7 +256,7 @@ var Orders = (function () {
     all.push(report);
 
     var hadCA = !!o.reject_reason;   // قبل التحديث (السجل نفسه يتغير بالتحديث)
-    var patch = { report: all, reject_reason: '', equip: d.equip || o.equip };
+    var patch = { report: all, reject_reason: '', equip: d.equip || o.equip, fixto: '' };
     if (pjActs && pjActs.a) patch.acts = JSON.stringify(pjActs);
     if (d.photos && d.photos.length) patch.photos = csv(o.photos).concat(d.photos).join(',');
     stopWork_(o, patch, t);
@@ -480,6 +480,17 @@ var Orders = (function () {
       }
       to = 'closed'; patch.closed_at = t; patch.sat = d.sat; patch.matched_by = me.name || ''; patch.matched_role = s.role;
       Quality.closeForOrder(woId);
+    } else if (action === 'fixto') {
+      // إعادة لتصحيح النتيجة (قرار صاحب المشروع 3 ديسمبر، بلاغ AWN-00043: «تم الإصلاح» والعطل كمبروسر): يعود للمتعهد بالنتيجة الصحيحة محددة،
+      // والتقرير الخاطئ يبقى في السجل موسوماً «أُلغي» فلا يدخل الكشف، ويُحسب في الموثوقية (لم يُقبل من أول مرة) بلا سجل عدم مطابقة
+      if (o.status !== 'matching') throw new Error('العملية ليست بانتظار المطابقة.');
+      var FX = o.type === 'ac' ? { comp: 'استبدال رئيسي بعرض سعر' } : { diag: 'يحتاج قطعة' };
+      if (!FX[d.outcome]) throw new Error('اختر النتيجة الصحيحة.');
+      var rp = parse_(o.report, []); if (!Array.isArray(rp)) rp = [rp];
+      if (rp.length) { rp[rp.length - 1].void = 1; patch.report = JSON.stringify(rp); }
+      to = 'in_progress'; patch.fixto = d.outcome; patch.reopens = (Number(o.reopens) || 0) + 1;
+      patch.reject_reason = 'أعاده المهندس لتصحيح النتيجة: ' + FX[d.outcome] + (String(d.note || '').trim() ? ' — ' + String(d.note).trim() : '');
+      note = patch.reject_reason;
     } else if (action === 'ca' || action === 'reopen') {
       // إجراء تصحيحي من المطابقة (بديل إعادة الفتح): يعود للمتعهد بالسبب والمطلوب، ويُسجَّل في سجل عدم المطابقة
       if (o.status !== 'matching') throw new Error('العملية ليست بانتظار المطابقة.');
@@ -785,7 +796,7 @@ var Orders = (function () {
       trapped: truthy(o.trapped), rem: remOf_(o.description), requester: o.requester || '', description: o.description || '', acts: o.type === 'pj' ? parse_(o.acts, null) : undefined, pj: o.type === 'pj' ? pjInfo_(R, o, forCon) : undefined,
       photos: csv(o.photos), reports: reports, quote: forCon ? '' : (o.quote || ''),
       decision: o.decision || '', decision_note: o.decision_note || '', note: note,
-      reject_reason: (o.status === 'in_progress' || o.status === 'rejected') ? (o.reject_reason || '') : '',
+      reject_reason: (o.status === 'in_progress' || o.status === 'rejected') ? (o.reject_reason || '') : '', fixto: o.status === 'in_progress' ? (o.fixto || '') : '',
       receipt: forCon ? '' : (o.receipt || ''), sat: forCon ? '' : (o.sat || ''),
       visits: Number(o.visits) || 0, work_minutes: Number(o.work_minutes) || 0, reopens: Number(o.reopens) || 0,
       follow_of: o.follow_of || '', resp: respOf_(o, contractOf_(R, o)),
