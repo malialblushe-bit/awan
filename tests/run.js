@@ -1263,6 +1263,16 @@ t('قائد فريق المصاعد: الفني ينهي ويرسل للقائد
   throws(`apiConAct('${L.token}', 'tech', null, { hotel_id: '${HID}', kind: 'diag', equip: 'مصعد النزلاء 1', title: 'المبينات', rec: ['شاشة'], working: 'نعم', att: ${JSON.stringify(pdf)} })`, 'مبلغ');
   const r2 = run(`apiConAct('${L.token}', 'tech', null, { hotel_id: '${HID}', kind: 'diag', equip: 'مصعد النزلاء 1', title: 'المبينات', rec: ['شاشة'], working: 'نعم', amount: '4,500', no: 'Q-7', att: ${JSON.stringify(pdf)} })`).result;
   const d2 = run(`Db.get('WorkOrders', '${r2.id}')`); eq(d2.status, 'decision'); eq(Number(d2.quote), 4500); eq(d2.quote_no, 'Q-7');
+  // الصيانة الدورية من المكتب برقم القائد (قرار 3 ديسمبر): بلا تسجيل وصول، والبنود والتقرير الموقّع إلزامية كالموقع
+  const g38 = 'x'.repeat(38);
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': 'xx', 'w|مصعد النزلاء 1': 'نعم', att: ${JSON.stringify(pdf)} })`, 'ناقصة');
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': '${g38}', 'w|مصعد النزلاء 1': 'نعم' })`, 'التقرير الفني');
+  const pmw = run(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': '${g38}', 'w|مصعد النزلاء 1': 'نعم', att: ${JSON.stringify(pdf)} })`).result;
+  const pmo = run(`Db.get('WorkOrders', '${pmw.id}')`); eq(pmo.kind, 'periodic'); eq(pmo.status, 'matching'); eq(pmo.hotel_id, HID);
+  // من الويب: الدورية وحدها للقائد، وبقية العمليات الجديدة من الفندق
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'fix', equip: 'مصعد النزلاء 1', working: 'نعم' })`, 'من الفندق فقط');
+  const acw = run(`apiPinWebLogin('${acPin}')`).token;
+  throws(`apiConAct('${acw}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['x'] })`, 'من الفندق فقط');
 });
 
 t('المكافحة والنفايات: رفض معالجة لم تحدث، ورضا الإشراف الشهري، والتقرير الشهري للمتعهد، تدخل في المؤشرات الأربعة', () => {

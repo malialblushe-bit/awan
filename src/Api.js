@@ -425,7 +425,9 @@ function apiConAct(token, action, woId, d) { BOOT_LITE_ = true;
   var s = Auth.need(token, ['contractor']);
   d = d || {};
   if (s.web) {
-    if (action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod' && action !== 'sfcfg') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
+    // قائد فريق المصاعد يرفع الصيانة الدورية من مكتبه (قرار صاحب المشروع 3 ديسمبر)
+    var leadPm = action === 'new' && d.outcome === 'pm' && !!s.lead && (Db.get('Contractors', s.id) || {}).type === 'el';
+    if (!leadPm && action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod' && action !== 'sfcfg') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
   }
   // حفظ الملفات في Drive قبل القفل
   d.photos = savePhotos_(d.photos, woId || 'NEW');
