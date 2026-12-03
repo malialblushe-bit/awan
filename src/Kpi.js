@@ -124,9 +124,9 @@ var Kpi = (function () {
       if (o.kind === 'periodic') return;   // الزيارة الدورية لا تدخل أنماط الأعطال؛ متابعاتها تدخل
       // الكشف الشهري: خدمات آخر تقرير فيه إجراء، للعمليات المغلقة بعد المطابقة فقط (لا تُحسب إعادة التسليم مرتين)
       if (o.status === 'closed') {
-        var lastAct = null;
-        (reps || []).forEach(function (r) { if (r && !r.void && r.action && r.action.length) lastAct = r.action; });
-        (lastAct || []).forEach(function (a) { bump_(d.acts, canon(o.type, 'action', a)); });
+        var lastAct = null, lastR = null;
+        (reps || []).forEach(function (r) { if (r && !r.void && r.action && r.action.length) { lastAct = r.action; lastR = r; } });
+        (lastAct || []).forEach(function (a) { var k = canon(o.type, 'action', a); if (k) d.acts[k] = (d.acts[k] || 0) + qtyOf_(lastR, a); });
       }
       var part = '', cause = [], sym = '';
       (reps || []).forEach(function (r) {

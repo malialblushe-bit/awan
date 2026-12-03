@@ -220,7 +220,7 @@ var Orders = (function () {
       d.custom = (d.custom || []).filter(function (c) { return c.list !== 'action'; });
       var acC = activeContract(o.hotel_id, 'ac'), cpr = acC ? pricesOf_(acC) : {}, okS = {}, anyP = false;
       Object.keys(cpr).forEach(function (k) { if (cpr[k] !== '' && cpr[k] != null && !isNaN(Number(cpr[k]))) { okS[svcNorm_(k)] = 1; anyP = true; } });
-      var qS = acC ? quoteSvcs_(acC) : [];
+      var qS = acC ? quoteSvcs_(acC) : [], rS = acC ? repSvcs_(acC) : [];
       if (anyP) (d.action || []).forEach(function (a) { if (!okS[svcNorm_(a)] && a !== REPL_.comp && a !== REPL_.unit && !(qS.indexOf(a) !== -1 && (o.decision === 'con' || o.decision === 'own'))) throw new Error('الخدمة «' + a + '» ليست من خدمات العقد المسعّرة. اختر من القائمة.'); });
     }
     var t = now_();
@@ -231,6 +231,8 @@ var Orders = (function () {
       leave: d.leave || '', ret: d.ret || '', title: d.title || '', body: d.body || '', at: t.getTime(),
       att: d.att || [], by: s.lead_name ? s.lead_name + ' (قائد الفريق)' : '', pct: d.pct || ''
     };
+    // عدد الخدمة المتكررة في الوحدة (2–3)؛ غيرها 1 فلا يُسجَّل
+    if (o.type === 'ac' && d.qty && rS && rS.length) { var qy = {}; report.action.forEach(function (a) { var n = Math.floor(Number(d.qty[a]) || 1); if (rS.indexOf(a) !== -1 && n > 1) qy[a] = Math.min(n, QTY_MAX_); }); if (Object.keys(qy).length) report.qty = qy; }
     if (pjActs && pjActs.a) report.done = pjActs.a.filter(function (r) { return r.done; }).map(function (r) { return r.n; });
     // المصاعد: القطعة المعتمدة (المتعهد يوفّر أو فريقنا) تُثبَّت في تقرير الإصلاح فتُسجَّل قطعةً مستبدلة فعلاً (سجل المعدات)
     if (EQ && oc === 'fix' && (o.decision === 'con' || o.decision === 'own')) {
@@ -428,6 +430,20 @@ var Orders = (function () {
     }
     if (action === 'decide' && isRepl && !hasQ && (d.decision === 'con' || d.decision === 'own')) throw new Error('سجّل سعر العرض المقدم أولاً، ثم اعتمد.');
 
+    if (action === 'qty') {
+      // المهندس يعدّل عدد الخدمة المتكررة عند المطابقة (قرار صاحب المشروع 3 ديسمبر)، ويُسجَّل
+      if (o.status !== 'matching') throw new Error('العملية ليست بانتظار المطابقة.');
+      var qrp = parse_(o.report, []); if (!Array.isArray(qrp)) qrp = [qrp];
+      var qr = null; qrp.forEach(function (r) { if (r && !r.void && r.action && r.action.length) qr = r; });
+      var qc = activeContract(o.hotel_id, 'ac'), qn = Math.floor(Number(d.n));
+      if (!qr || qr.action.indexOf(d.svc) === -1) throw new Error('الخدمة ليست في التقرير.');
+      if (!qc || repSvcs_(qc).indexOf(d.svc) === -1) throw new Error('هذه الخدمة لا تتكرر في الوحدة.');
+      if (!(qn >= 1 && qn <= QTY_MAX_)) throw new Error('العدد من 1 إلى 3.');
+      var was = qtyOf_(qr, d.svc); qr.qty = qr.qty || {}; if (qn > 1) qr.qty[d.svc] = qn; else delete qr.qty[d.svc];
+      Db.update('WorkOrders', woId, { report: JSON.stringify(qrp) });
+      log_(woId, me ? me.name : s.id, 'qty', o.status, o.status, d.svc + ': ' + was + ' ← ' + qn);
+      return o.status;
+    }
     if (action === 'sev') {
       // السلامة: تعديل التصنيف للمهندس بسبب؛ يُحسب زمن الاستجابة بالتصنيف المعدّل
       if (o.type !== 'sf') throw new Error('التصنيف لبلاغات السلامة.');

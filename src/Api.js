@@ -802,19 +802,19 @@ function statementCore_(scope, conId, from, to) {
     .sort(function (a, b) { return Orders.ms(a.closed_at) - Orders.ms(b.closed_at); })
     .forEach(function (o) {
       var reps = o.report; if (typeof reps === 'string') { try { reps = JSON.parse(reps); } catch (e) { reps = []; } }
-      var acts = null; (Array.isArray(reps) ? reps : [reps]).forEach(function (r) { if (r && !r.void && r.action && r.action.length) acts = r.action; });
+      var acts = null, lr = null; (Array.isArray(reps) ? reps : [reps]).forEach(function (r) { if (r && !r.void && r.action && r.action.length) { acts = r.action; lr = r; } });
       if (!acts) return;
       // الاستبدال المسدد قبل الإصلاح (تاريخ سداد بلا «إصلاح قبل السداد») لا يُطالب به في الكشف (قرار 29 نوفمبر)
       var amount = 0, pn = pnorm(cprice(o)), shown = [], prs = [], pds = [], oPaid = !!Orders.ms(o.paid_at) && !Orders.truthy(o.pay_pending);
       acts.forEach(function (a0) {
         // الكمبروسر يُسعَّر بعرض السعر المقدم على العملية نفسها، وباقي الخدمات بسعر العقد (بالاسم الموحَّد)
-        var a = rsv(a0), hit = pn[svcNorm_(a)]; if (hit) a = hit.k;
+        var a = rsv(a0), hit = pn[svcNorm_(a)], n = qtyOf_(lr, a0); if (hit) a = hit.k;
         var pv = hit && hit.v !== '' && hit.v != null && !isNaN(Number(hit.v)) ? Number(hit.v) : null;
         var isRep = a === REPL_.comp || a === REPL_.unit || !!qset[a] || !!qset[a0], paid = isRep && oPaid;
         var pr = isRep ? (o.quote !== '' && o.quote != null && !isNaN(Number(o.quote)) ? Number(o.quote) : null) : pv, key = a + '|' + (pr == null ? '' : pr) + (paid ? '|p' : '');
-        shown.push(a); prs.push(pr); pds.push(paid);
+        shown.push(n > 1 ? a + ' × ' + n : a); prs.push(pr == null ? null : pr * n); pds.push(paid);
         var L = lines[key] || (lines[key] = { svc: a, en: en[a] || '', qty: 0, price: pr, paid: paid, grp: paid ? 'paid' : isRep ? 'rep' : (/غسيل/.test(a) ? 'wash' : 'fix') });
-        L.qty++; if (pr != null && !paid) amount += pr;
+        L.qty += n; if (pr != null && !paid) amount += pr * n;
       });
       var v = Orders.view(R, o, false);
       orders.push({ id: o.wo_id, hotel: v.hotel, loc: v.loc, closed: v.closed, acts: shown, prices: prs, paid: pds, paidAt: oPaid ? Orders.ms(o.paid_at) : null, receipt: oPaid ? String(o.receipt || '') : '', amount: amount });
@@ -1222,12 +1222,18 @@ function svcClean_(list) {
     if (!ar || seen[ar]) return;
     seen[ar] = true;
     var o = { ar: ar, en: String((x && x.en) || '').trim() }; if (x && x.q) o.q = 1;   // q: خدمة بعرض سعر (لا سعر في العقد)
+    if (x && x.r && !x.q) o.r = 1;   // r: تتكرر في الوحدة (الفني يحدد عددها 1–3، قرار صاحب المشروع 3 ديسمبر)
     out.push(o);
   });
   return out;
 }
 /** خدمات التكييف بعرض سعر في العقد (يضيفها مشرف النظام في «الأسعار»): تُسجَّل كاستبدال رئيسي وتُسعَّر بالعرض */
 function quoteSvcs_(c) { return svcOf_(c).filter(function (x) { return x.q; }).map(function (x) { return String(x.ar); }); }
+/** خدمات التكييف التي تتكرر في الوحدة (مثل دينمو داخلي مزدوج): لها عدد 1–3 في التقرير (report.qty) */
+function repSvcs_(c) { return svcOf_(c).filter(function (x) { return x.r; }).map(function (x) { return String(x.ar); }); }
+var QTY_MAX_ = 3;
+/** عدد الخدمة في التقرير: 1 افتراضياً، والمسجّل للخدمة المتكررة فقط بين 1 و3 */
+function qtyOf_(r, a) { var n = Math.floor(Number(((r && r.qty) || {})[a]) || 1); return n < 1 ? 1 : n > QTY_MAX_ ? QTY_MAX_ : n; }
 /** القائمة الأولية لعقد التكييف الجديد: الخدمات النشطة المعرّفة */
 function svcSeed_() {
   return listsFor_('ac').action.map(function (x) { return { ar: x.ar, en: x.en || '' }; });

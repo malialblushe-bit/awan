@@ -1954,6 +1954,31 @@ t('التكييف: خدمة بعرض سعر يضيفها مشرف النظام: 
   const ln = st.lines.find(l => l.svc === 'تغيير دينمو خارجي'); eq(ln.price, 350); eq(ln.grp, 'rep');
 });
 
+t('التكييف: عدد الخدمة المتكررة في الوحدة (1–3): الفني يحدده، والمهندس يعدّله، والكشف يسعّره بالعدد', () => {
+  const s1 = run(`Auth.need('${acTok}', ['contractor'])`), fl1 = run(`Db.find('Floors', function (f) { return f.hotel_id === '${s1.hotel_id}'; })`), cid = run(`Db.find('Contracts', function (c) { return c.type === 'ac' && Orders.csv(c.hotel_ids).indexOf('${s1.hotel_id}') !== -1; }).contract_id`);
+  const sv0 = run(`svcOf_(Db.get('Contracts', '${cid}'))`).filter(x => !x.q).map(x => x.ar);
+  const pr = run(`pricesOf_(Db.get('Contracts', '${cid}'))`), ks = Object.keys(pr).filter(k => Number(pr[k]) > 0 && !/فريون|كمبروسر|خارجية/.test(k) && sv0.indexOf(k) !== -1);
+  const R1 = ks[0], N1 = ks[1];
+  const sv = run(`svcOf_(Db.get('Contracts', '${cid}'))`).map(x => x.ar === R1 ? Object.assign({}, x, { r: 1 }) : x);
+  run(`apiAdmSaveContractPrices('${adminTok}', '${cid}', ${JSON.stringify(pr)}, ${JSON.stringify(sv)}, 'تتكرر', '')`);
+  eq(run(`repSvcs_(Db.get('Contracts', '${cid}'))`).join(), R1);
+  eq(run(`apiConBoot('${acTok}')`).hotels.find(h => h.id === s1.hotel_id).cons.ac.services.find(x => x.ar === R1).r, 1);
+  const id = run(`Orders.create({ hotel_id: '${s1.hotel_id}', type: 'ac', floor_id: '${fl1.floor_id}', room: 'م-عدد', symptom: 'لا يبرد' }, 'اختبار').order.wo_id`);
+  run(`Db.update('WorkOrders', '${id}', { arrived_at: new Date() })`);
+  const q = {}; q[R1] = 5; q[N1] = 2;
+  run(`apiConAct('${acTok}', 'submit', '${id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: 'AC-Q', sym: 'لا يبرد', part: 'المروحة', cause: ['تآكل طبيعي'], action: ${JSON.stringify([R1, N1])}, qty: ${JSON.stringify(q)} })`);
+  const rp = () => { const r = run(`Db.get('WorkOrders', '${id}').report`); const L = typeof r === 'string' ? JSON.parse(r) : r; return L[L.length - 1]; };
+  eq(JSON.stringify(rp().qty), JSON.stringify({ [R1]: 3 }));   // الحد 3، وغير المتكررة لا عدد لها
+  throws(`apiEngAct('${engTok}', '${id}', 'qty', { svc: '${N1}', n: 2 })`, 'لا تتكرر');
+  throws(`apiEngAct('${engTok}', '${id}', 'qty', { svc: '${R1}', n: 4 })`, 'من 1 إلى 3');
+  run(`apiEngAct('${engTok}', '${id}', 'qty', { svc: '${R1}', n: 2 })`); eq(rp().qty[R1], 2);
+  run(`apiEngAct('${engTok}', '${id}', 'close', { sat: 'good' })`);
+  const con = run(`Db.get('WorkOrders', '${id}').con_id`), today = run(`Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd')`);
+  const st = run(`apiStatement('${engTok}', '${con}', 'all', '${today}', '${today}')`);
+  const o = st.orders.find(x => x.id === '${id}'.replace('${id}', id)); eq(o.acts[0], R1 + ' × 2'); eq(o.prices[0], Number(pr[R1]) * 2);
+  eq(o.amount, Number(pr[R1]) * 2 + Number(pr[N1]));
+});
+
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {
   const cap = run(`apiAdmLaunchInventory('${adminTok}')`).cap; eq(cap.drive.pct, 21.3); eq(cap.cells.limit, 10000000); if (!(cap.cells.used > 0)) throw new Error('cells');
   throws(`apiAdmLaunchInventory('${engTok}')`, '');
