@@ -1112,6 +1112,17 @@ function apiAdmFacilityType(token, roomId, ftype) {
   });
 }
 
+/** عدد وحدات التكييف لمرفق قائم، أو لكل غرف النزلاء في دور (قرار صاحب المشروع 3 ديسمبر)؛ الأسماء بالرمز القياسي، والسابق من الطلبات والكشوف لا يُمس */
+function apiAdmAcUnits(token, id, n, floorWide) {
+  return adm_(token, function () {
+    n = parseInt(n, 10); if (isNaN(n) || n < 0 || n > 12) throw new Error('عدد الوحدات من 0 إلى 12.');
+    var list = floorWide ? Db.all('Rooms', function (r) { return r.floor_id === id && r.kind !== 'facility'; }) : [Db.get('Rooms', id)].filter(Boolean);
+    if (!list.length) throw new Error(floorWide ? 'لا غرف في هذا الدور.' : 'المرفق غير موجود.');
+    var ch = 0; list.forEach(function (r) { var v = acCanon_(r, n).join(','); if (String(r.ac_units || '') !== v) { Db.update('Rooms', r.room_id, { ac_units: v }); ch++; } });
+    return { changed: ch };
+  });
+}
+
 function usedLocation_(floorId, roomName) {
   return !!Db.find('WorkOrders', function (o) { return o.floor_id === floorId && (roomName === undefined || String(o.room) === String(roomName)); });
 }

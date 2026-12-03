@@ -1900,6 +1900,10 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   eq(run(`acPick_('${HID}', { floor_id: '${fr.floor_id}', room: '${fr.number}', equip: '${fu[1]}' })`), fu[1]);
   eq(run(`acPick_('${HID}', { floor_id: '${fr.floor_id}', room: '${fr.number}', equip: 'مكان الأكل' })`), '');
   run(`apiAdmAcCode('${adminTok}', '${HID}', false)`); eq(run(`acCoded_('${HID}')`), false);
+  run(`apiAdmAcUnits('${adminTok}', '${fr.room_id}', 2)`); eq(run(`Db.get('Rooms', '${fr.room_id}').ac_units`), fr.number + ' 1,' + fr.number + ' 2');
+  const gr = run(`Db.find('Rooms', function (r) { return r.hotel_id === '${HID}' && r.kind !== 'facility'; })`);
+  run(`apiAdmAcUnits('${adminTok}', '${gr.floor_id}', 2, true)`); eq(run(`Db.get('Rooms', '${gr.room_id}').ac_units`), 'AC-' + gr.number + '-A,AC-' + gr.number + '-B');
+  throws(`apiAdmAcUnits('${adminTok}', '${fr.room_id}', 13)`, 'من 0 إلى 12');
   // اعتماد نظام واحد: لا يمس غيره
   const egN = U.filter(u => u.sys === 'eg').length;
   const st3 = run(`apiAdmSafetyCfg('${adminTok}', '${HID}', { ge: { gens: 2, ats: 1, fuel: 1, feeds: [] } }, 'ge')`);
