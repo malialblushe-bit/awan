@@ -769,8 +769,12 @@ function apiStatement(token, conId, hotelId, from, to) {
   var s = Auth.need(token, STAFF_ROLES);
   var R = Orders.refs();
   var scope = scopeHotels_(s, R);
+  // فنادق عقود المتعهد ضمن نطاق المستخدم (لاختيار فندق واحد في الكشف، بلاغ 3 ديسمبر: ظهر الكشف لكل الفنادق بلا اختيار)
+  var ch = {}; R.contracts.forEach(function (c) { if (c.con_id === conId) Orders.csv(c.hotel_ids).forEach(function (h) { ch[h] = 1; }); });
+  scope = scope.filter(function (h) { return ch[h]; });
+  var hlist = scope.map(function (h) { return { id: h, name: (R.hotels[h] || {}).name || h }; });
   if (hotelId && hotelId !== 'all') scope = scope.filter(function (h) { return h === hotelId; });
-  return statementCore_(scope, conId, from, to);
+  var out = statementCore_(scope, conId, from, to); out.hlist = hlist; return out;
 }
 
 /** كشف الخدمات المنفذة لنطاق فنادق (يستخدمه الكشف والمطالبات) */
