@@ -256,7 +256,7 @@ function apiReqSubmit(code, d) {
     var photos = savePhotos_(d.photos, 'REQ');
     // لا طلب مكرر (قرار صاحب المشروع 26 نوفمبر): طلب مفتوح على المصعد نفسه أو الموقع نفسه ← يُضاف التوصيف إليه ولا يُنشأ جديد
     var dup = Orders.dupOpen(h.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
-    if (dup) { var dr = Orders.addToDup(dup, String(d.name).trim(), d.symptom, d.description, d.trapped === 'yes', photos, d.sev); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return dr; }
+    if (dup) { var dr = Orders.addToDup(dup, String(d.name).trim(), d.symptom, d.description, d.trapped === 'yes', photos, d.sev, d.equip); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return dr; }
     var r = Orders.create({
       hotel_id: h.hotel_id, type: d.type, kind: 'corrective', source: 'requester', sys: d.sys, sev: d.sev,
       floor_id: d.floor_id, room: d.room, equip: d.equip, symptom: d.symptom, trapped: d.trapped === 'yes',
@@ -627,7 +627,7 @@ function apiEngCreate(token, d) {
     if (d.type === 'ac') d.equip = acPick_(d.hotel_id, d);
     if (d.type === 'ac' || d.type === 'el' || d.type === 'sf') {
       var dup = Orders.dupOpen(d.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
-      if (dup) { var me = Db.get('Users', s.id) || {}; var dr = Orders.addToDup(dup, me.name || s.id, d.symptom, d.description, d.trapped === 'yes', d.photos || [], d.sev); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return { id: dup.wo_id, dup: dr.dup }; }
+      if (dup) { var me = Db.get('Users', s.id) || {}; var dr = Orders.addToDup(dup, me.name || s.id, d.symptom, d.description, d.trapped === 'yes', d.photos || [], d.sev, d.equip); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return { id: dup.wo_id, dup: dr.dup }; }
     }
     var id = Orders.engCreate(s, d);
     Kpi.touch([id]);

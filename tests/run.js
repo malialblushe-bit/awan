@@ -1904,6 +1904,15 @@ t('السلامة: تهيئة النظام بالقوالب: الوحدات ال
   const gr = run(`Db.find('Rooms', function (r) { return r.hotel_id === '${HID}' && r.kind !== 'facility'; })`);
   run(`apiAdmAcUnits('${adminTok}', '${gr.floor_id}', 2, true)`); eq(run(`Db.get('Rooms', '${gr.room_id}').ac_units`), 'AC-' + gr.number + '-A,AC-' + gr.number + '-B');
   throws(`apiAdmAcUnits('${adminTok}', '${fr.room_id}', 13)`, 'من 0 إلى 12');
+  // التكرار بالوحدة: وحدة أخرى طلب جديد، والوحدة نفسها أو بلا وحدة يُضاف للسابق، والسابق بلا وحدة يأخذ الوحدة
+  const wA = run(`Orders.create({ hotel_id: '${HID}', type: 'ac', kind: 'corrective', source: 'engineer', floor_id: '${fr.floor_id}', room: '${fr.number}', equip: '${fr.number} 1', symptom: 'لا يبرد' }, 't').order.wo_id`);
+  eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '${fr.number} 2')`), null);
+  eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '${fr.number} 1')`).wo_id, wA);
+  eq(run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '')`).wo_id, wA);
+  run(`Db.update('WorkOrders', '${wA}', { equip: '' })`);
+  const dA = run(`Orders.dupOpen('${HID}', 'ac', '${fr.floor_id}', '${fr.number}', '${fr.number} 2')`); eq(dA.wo_id, wA);
+  run(`Orders.addToDup(Db.get('WorkOrders', '${wA}'), 'x', 'لا يبرد', '', false, [], '', '${fr.number} 2')`); eq(run(`Db.get('WorkOrders', '${wA}').equip`), fr.number + ' 2');
+  run(`Db.update('WorkOrders', '${wA}', { status: 'closed' })`);
   // اعتماد نظام واحد: لا يمس غيره
   const egN = U.filter(u => u.sys === 'eg').length;
   const st3 = run(`apiAdmSafetyCfg('${adminTok}', '${HID}', { ge: { gens: 2, ats: 1, fuel: 1, feeds: [] } }, 'ge')`);

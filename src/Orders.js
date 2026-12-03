@@ -683,13 +683,14 @@ var Orders = (function () {
     }).sort(function (a, b) { return ms(a.created_at) - ms(b.created_at); })[0] || null;
   }
   /** يضيف التوصيف الجديد إلى الطلب السابق باسم الرافع ووقته (والاحتجاز يرفعه طارئاً)، ولا يُنشئ طلباً */
-  function addToDup(o, who, symptom, desc, trapped, photos, sev) {
+  function addToDup(o, who, symptom, desc, trapped, photos, sev, equip) {
     var txt = [String(symptom || '').trim(), String(desc || '').trim()].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' · ');
     var patch = {}, t = now_(), when = Utilities.formatDate(t, 'Asia/Riyadh', 'dd/MM HH:mm'), prev = String(o.description || '').trim();
     // كل تكرار يُسجَّل تذكيراً على الطلب نفسه (قرار صاحب المشروع 29 نوفمبر): التوصيف الجديد «➕»، والنص نفسه «🔔 تذكير»
     var isNew = txt && String(o.symptom || '') !== txt && prev.indexOf(txt) === -1;
     patch.description = (prev ? prev + '\n' : '') + (isNew ? '➕ ' + when + ' · ' + who + ': ' + txt : '🔔 تذكير · ' + when + ' · ' + who);
     if (trapped && !truthy(o.trapped)) { patch.trapped = true; patch.priority = 'urgent'; }
+    if (o.type === 'ac' && equip && !o.equip) patch.equip = equip;   // الطلب السابق بلا وحدة: يأخذ الوحدة المحددة الآن
     // السلامة: بلاغ أشد على بلاغ مفتوح يرفع تصنيفه (البسيط ← المتوسط ← الحرج)
     var SR = { mn: 1, md: 2, cr: 3 };
     if (o.type === 'sf' && SR[sev] > (SR[o.sev] || 0)) { patch.sev = sev; if (sev === 'cr') { patch.priority = 'urgent'; if (!o.down_from) patch.down_from = t; } }
