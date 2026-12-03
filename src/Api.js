@@ -746,7 +746,8 @@ function apiRecElev(token, hotelId, from, to) {
 /** تقرير إغلاق الشهر: يُستدعى المحفوظ (ويصدر إن غاب عن شهر منتهٍ). المتعهد يرى تقرير المكافحة فقط (لا مبالغ) */
 function apiMonthClose(token, type, conId, hotelId, month) {
   var s = Auth.need(token, STAFF_ROLES.concat(['supmgr', 'contractor']));
-  if (type !== 'pc') throw new Error('تقرير إغلاق الشهر للمكافحة فقط.');
+  if (type !== 'pc' && type !== 'el') throw new Error('تقرير إغلاق الشهر للمكافحة والمصاعد.');
+  if (type === 'el' && (s.role === 'contractor' || s.role === 'supmgr')) throw new Error('غير مصرح.');
   var con = Db.get('Contractors', conId); if (!con || con.type !== type) throw new Error('المتعهد غير موجود.');
   var scope;
   if (s.role === 'contractor') { if (s.id !== conId) throw new Error('غير مصرح.'); scope = pcScope_(s, conId); }
@@ -758,7 +759,19 @@ function apiMonthClose(token, type, conId, hotelId, month) {
   var r = MonthClose.get(type, conId, hotelId, month);
   r.hotels = hs.map(function (h) { return { id: h, name: (Db.get('Hotels', h) || {}).name || h }; });
   r.hotel = (Db.get('Hotels', hotelId) || {}).name || '';
+  r.con = con.name || '';
   return r;
+}
+
+/** تقرير إغلاق الشهر للمصاعد: المهندس (ومشرف النظام) يفتح ويغلق ويضيف ملاحظته في أي وقت، بملاحظة إلزامية تُسجَّل */
+function apiMonthCloseAct(token, conId, hotelId, month, a, note) {
+  var s = Auth.need(token, ['admin', 'engineer']), R = Orders.refs();
+  var con = Db.get('Contractors', conId); if (!con || con.type !== 'el') throw new Error('المتعهد غير موجود.');
+  if (scopeHotels_(s, R).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
+  if (!/^\d{4}-\d{2}$/.test(String(month))) throw new Error('اختر الشهر.');
+  var me = Db.get('Users', s.id) || {}, by = (me.name || s.id) + ' · ' + ({ admin: 'مشرف النظام', engineer: 'مهندس الصيانة' }[s.role] || '');
+  Db.withLock(function () { MonthClose.elAct(conId, hotelId, month, a, note, by); });
+  return apiMonthClose(token, 'el', conId, hotelId, month);
 }
 
 /**

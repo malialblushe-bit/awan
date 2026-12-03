@@ -1288,6 +1288,44 @@ t('قائد فريق المصاعد: الفني ينهي ويرسل للقائد
   throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'fix', equip: 'مصعد النزلاء 1', working: 'نعم' })`, 'من الفندق فقط');
   const acw = run(`apiPinWebLogin('${acPin}')`).token;
   throws(`apiConAct('${acw}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['x'] })`, 'من الفندق فقط');
+
+  // القطع المستبدلة ضمن الصيانة لكل مصعد بعددها، والمكرر يُدمج، وتدخل سجل القطع (قرار 3 ديسمبر)
+  run(`Db.update('Contracts', '${ctr}', { start: new Date(Date.now() - 60 * 864e5) })`);
+  const dm = Number(day(0).slice(8)), pday = day(-dm), pmon = pday.slice(0, 7), U1 = 'مصعد النزلاء 1';
+  const gO = 'o' + 'x'.repeat(37);
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '${pday}', outcome: 'pm', units: ['${U1}'], 'g|${U1}': '${gO}', 'w|${U1}': 'نعم', 'pp|${U1}': [{ p: 'حبال', n: 21 }], att: ${JSON.stringify(pdf)} })`, 'من 1 إلى 20');
+  const pmp = run(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '${pday}', outcome: 'pm', units: ['${U1}'], 'g|${U1}': '${gO}', 'w|${U1}': 'نعم', 'pp|${U1}': [{ p: 'حبال', n: 2 }, { p: 'حبال', n: 1 }, { p: 'زيت', n: 1 }, { p: '' }], replaced: 'لمبة ضمن طلب آخر', att: ${JSON.stringify(pdf)} })`).result;
+  const rpp = JSON.parse(run(`Db.get('WorkOrders', '${pmp.id}').report`)).pop();
+  eq(rpp.pparts[U1].length, 2); eq(rpp.pparts[U1][0].p, 'حبال'); eq(rpp.pparts[U1][0].n, 3);
+  const rec = run(`apiRecElev('${engTok}', '${HID}', '${pmon}-01', '${pday}')`);
+  const rpart = rec.parts.filter(x => x.id === '${pmp.id}'.replace('${pmp.id}', pmp.id));
+  eq(rpart.length, 1); eq(rpart[0].by, 'صيانة دورية'); eq(rpart[0].part, 'حبال × 3، زيت');
+  // المهندس يعدّل العدد عند المطابقة بملاحظة إلزامية تُسجَّل
+  throws(`apiEngAct('${engTok}', '${pmp.id}', 'ppqty', { u: '${U1}', p: 'حبال', n: 1 })`, 'ملاحظة');
+  throws(`apiEngAct('${engTok}', '${pmp.id}', 'ppqty', { u: '${U1}', p: 'غير موجودة', n: 1, note: 'x' })`, 'ليست في التقرير');
+  run(`apiEngAct('${engTok}', '${pmp.id}', 'ppqty', { u: '${U1}', p: 'حبال', n: 1, note: 'حبل واحد فقط' })`);
+  eq(JSON.parse(run(`Db.get('WorkOrders', '${pmp.id}').report`)).pop().pparts[U1][0].n, 1);
+  eq(run(`Db.all('WOLog', l => l.wo_id === '${pmp.id}' && l.action === 'ppqty').length`), 1);
+  // فتح متابعة من بطاقة مصعد: على ذلك المصعد وحده
+  throws(`apiEngAct('${engTok}', '${pmp.id}', 'follow', { note: 'x', unit: 'مصعد غريب' })`, 'ليس في هذه العملية');
+  const fl = run(`apiEngAct('${engTok}', '${pmp.id}', 'follow', { note: 'بنود تحتاج صيانة: 1', unit: '${U1}' })`);
+  eq(run(`Db.get('WorkOrders', '${fl.created}').equip`), U1);
+  // تقرير إغلاق الشهر للمصاعد: حيّ قبل 7 أيام من نهاية الشهر ثم مغلق؛ والمهندس يفتح ويغلق بملاحظة، والإصدار السابق محفوظ
+  const elCon = run(`Db.find('Contractors', c => c.name === 'شركة المصاعد').con_id`);
+  throws(`apiMonthClose('${L.token}', 'el', '${elCon}', '${HID}', '${pmon}')`, 'غير مصرح');
+  let mc = run(`apiMonthClose('${engTok}', 'el', '${elCon}', '${HID}', '${pmon}')`);
+  eq(mc.state, dm > 7 ? 'closed' : 'live');
+  eq(mc.data.cov.done >= 1, true); eq(mc.data.parts.pm.some(x => x.p === 'حبال'), true); eq(mc.data.rep.length >= 0, true);
+  eq(mc.data.els.find(x => x.name === U1).rd < 100, true); eq(mc.data.files.length >= 1, true);
+  throws(`apiMonthCloseAct('${engTok}', '${elCon}', '${HID}', '${pmon}', 'close', '')`, 'ملاحظة');
+  if (mc.state === 'live') mc = run(`apiMonthCloseAct('${engTok}', '${elCon}', '${HID}', '${pmon}', 'close', 'اكتملت المراجعة')`);
+  eq(mc.state, 'closed');
+  throws(`apiMonthCloseAct('${engTok}', '${elCon}', '${HID}', '${pmon}', 'close', 'x')`, 'افتحه');
+  mc = run(`apiMonthCloseAct('${engTok}', '${elCon}', '${HID}', '${pmon}', 'open', 'وصل تقرير متأخر')`); eq(mc.state, 'open');
+  mc = run(`apiMonthCloseAct('${engTok}', '${elCon}', '${HID}', '${pmon}', 'close', 'أُعيد الإصدار')`); eq(mc.state, 'closed'); eq(mc.data.meta.vers.length, 1);
+  mc = run(`apiMonthCloseAct('${engTok}', '${elCon}', '${HID}', '${pmon}', 'note', 'التغطية كاملة')`); eq(mc.data.meta.note, 'التغطية كاملة');
+  eq(mc.data.meta.log.length >= 3, true);
+  throws(`apiMonthClose('${engTok}', 'el', '${elCon}', '${HID}', run('Kpi.month(new Date())'))`.replace("run('Kpi.month(new Date())')", "'" + run('Kpi.month(new Date())') + "'"), 'بعد نهاية الشهر');
 });
 
 t('المكافحة والنفايات: رفض معالجة لم تحدث، ورضا الإشراف الشهري، والتقرير الشهري للمتعهد، تدخل في المؤشرات الأربعة', () => {
@@ -1505,7 +1543,7 @@ t('تقرير إغلاق الشهر للمكافحة: لقطة تُحفظ وتُ
     const nc = run(`Ops.pestState('${HID}').reduce(function (n, f) { return n + f.zones.filter(function (z) { return z.carry; }).length; }, 0)`);
     if (!(nc > 0)) throw new Error('carry');
   }
-  throws(`apiMonthClose('${adminTok}', 'ac', '${acCon}', '${HID}', '${prev}')`, 'للمكافحة فقط');
+  throws(`apiMonthClose('${adminTok}', 'ac', '${acCon}', '${HID}', '${prev}')`, 'للمكافحة والمصاعد');
   const nIss = run(`MonthClose.issueAll('${prev}')`); if (typeof nIss !== 'number') throw new Error('issueAll');
   const ctk = run(`apiConLogin('WARIF2', '${pcPin}')`).token;
   eq(!!run(`apiMonthClose('${ctk}', 'pc', '${pcCon}', '${HID}', '${prev}')`).data, true, 'متعهد المكافحة يستدعي تقريره');

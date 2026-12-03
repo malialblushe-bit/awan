@@ -44,7 +44,14 @@ var Records = (function () {
             E[u].lastPm = Math.max(E[u].lastPm || 0, r.at);
             E[u].events.push({ at: r.at, k: 'pm', t: 'صيانة دورية', d: (oN ? oN + ' بند يحتاج متابعة' : 'كل البنود سليمة') + ((r.working || {})[u] === 'لا' ? ' · متوقف' : ''), id: o.wo_id });
           });
-          if (String(r.replaced || '').trim()) parts.push({ at: r.at, el: (r.units || []).join('، '), part: String(r.replaced).trim(), by: 'الصيانة الدورية', value: '', id: o.wo_id });
+          // القطع المستبدلة ضمن الصيانة لكل مصعد بعددها؛ وما استُبدل ضمن طلبات أخرى نصٌّ للضبط فقط لا يُسجَّل هنا
+          Object.keys(r.pparts || {}).forEach(function (u) {
+            var pl = (r.pparts[u] || []).filter(function (x) { return x && x.p; }); if (!pl.length) return;
+            var txt = pl.map(function (x) { return x.p + (x.n > 1 ? ' × ' + x.n : ''); }).join('، ');
+            parts.push({ at: r.at, el: u, part: txt, by: 'صيانة دورية', value: '', id: o.wo_id });
+            if (E[u]) { pl.forEach(function (x) { E[u].parts += Number(x.n) || 1; }); E[u].events.push({ at: r.at, k: 'part', t: 'استبدال قطعة', d: txt + ' · ضمن الصيانة الدورية', id: o.wo_id }); }
+          });
+          if (!r.pparts && String(r.replaced || '').trim()) parts.push({ at: r.at, el: (r.units || []).join('، '), part: String(r.replaced).trim(), by: 'الصيانة الدورية', value: '', id: o.wo_id });
           return;
         }
         units.forEach(function (u) { E[u].events.push({ at: r.at, k: r.outcome, t: OUT_[r.outcome] || r.outcome, d: [(r.rec || []).join('، '), r.note || '', r.working ? 'يعمل الآن: ' + r.working : ''].filter(String).join(' · '), id: o.wo_id }); });

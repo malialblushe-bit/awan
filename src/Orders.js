@@ -157,6 +157,7 @@ var Orders = (function () {
   var PM_EL_N = 38;   // بنود نموذج الصيانة الدورية للمصاعد (1–38)
 
   /** يتحقق من زيارة الصيانة الدورية قبل أي كتابة */
+  var PP_MAX_ = 20;
   function pmParse_(d, type, hotelId) {
     var units = (d.units || []).filter(String), sf = type === 'sf', SI = sf ? Safety.items(hotelId) : null;
     if (!units.length) throw new Error(sf ? 'اختر الأنظمة المشمولة في الزيارة.' : 'اختر المصاعد المشمولة في الزيارة.');
@@ -169,6 +170,21 @@ var Orders = (function () {
       pm.grid[u] = g; pm.working[u] = d['w|' + u];
     });
     if (sf) pm.items = SI;
+    else {
+      // القطع المستبدلة ضمن الصيانة لكل مصعد: [{p, n}]، والمكرر يُدمج (قرار صاحب المشروع 3 ديسمبر)
+      var pp = {};
+      units.forEach(function (u) {
+        var raw = d['pp|' + u]; if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { raw = []; } }
+        var m = {}, ord = [];
+        (Array.isArray(raw) ? raw : []).forEach(function (x) {
+          var p = String((x && x.p) || '').trim().slice(0, 80), n = Math.floor(Number(x && x.n) || 1);
+          if (!p) return; if (n < 1 || n > PP_MAX_) throw new Error('عدد القطعة من 1 إلى ' + PP_MAX_ + '.');
+          if (!m[p]) { m[p] = 0; ord.push(p); } m[p] = Math.min(PP_MAX_, m[p] + n);
+        });
+        if (ord.length) pp[u] = ord.map(function (p) { return { p: p, n: m[p] }; });
+      });
+      pm.pparts = pp;
+    }
     return pm;
   }
 
@@ -246,6 +262,7 @@ var Orders = (function () {
     if (pm) {
       report.units = pm.units; report.grid = pm.grid; report.working = pm.working;
       if (pm.items) { report.items = {}; pm.units.forEach(function (u) { report.items[u] = (pm.items[u] || []).map(function (x) { return x.t; }); }); }
+      if (pm.pparts) report.pparts = pm.pparts;
       report.techs = d.techs || ''; report.replaced = d.replaced || ''; report.adjust = d.adjust || ''; report.toreplace = d.toreplace || ''; report.others = d.others || '';
     }
     var hist = parse_(o.report, null);
@@ -462,6 +479,20 @@ var Orders = (function () {
       log_(woId, me ? me.name : s.id, 'qty', o.status, o.status, d.svc + ': ' + was + ' ← ' + qn);
       return o.status;
     }
+    if (action === 'ppqty') {
+      // المصاعد: المهندس يعدّل عدد قطعة مستبدلة في الصيانة الدورية عند المطابقة بملاحظة إلزامية (قرار صاحب المشروع 3 ديسمبر)
+      if (o.status !== 'matching') throw new Error('العملية ليست بانتظار المطابقة.');
+      var pnote = String(d.note || '').trim(); if (!pnote) throw new Error('اكتب ملاحظة التعديل.');
+      var prp = parse_(o.report, []); if (!Array.isArray(prp)) prp = [prp];
+      var pr0 = null; prp.forEach(function (r) { if (r && r.outcome === 'pm') pr0 = r; });
+      var pl = pr0 && pr0.pparts && pr0.pparts[d.u], px = (pl || []).filter(function (x) { return x.p === d.p; })[0], pn = Math.floor(Number(d.n));
+      if (!px) throw new Error('القطعة ليست في التقرير.');
+      if (!(pn >= 1 && pn <= PP_MAX_)) throw new Error('العدد من 1 إلى ' + PP_MAX_ + '.');
+      var pw = px.n; px.n = pn;
+      Db.update('WorkOrders', woId, { report: JSON.stringify(prp) });
+      log_(woId, me ? me.name : s.id, 'ppqty', o.status, o.status, d.u + ' · ' + d.p + ': ' + pw + ' ← ' + pn + ' · ' + pnote);
+      return o.status;
+    }
     if (action === 'sev') {
       // السلامة: تعديل التصنيف للمهندس بسبب؛ يُحسب زمن الاستجابة بالتصنيف المعدّل
       if (o.type !== 'sf') throw new Error('التصنيف لبلاغات السلامة.');
@@ -549,9 +580,12 @@ var Orders = (function () {
       var fn = String(d.note || '').trim();
       if (!fn) throw new Error('اكتب ما الذي يحتاج معالجة.');
       if (!o.con_id) throw new Error('العملية بلا متعهد.');
+      // من بطاقة مصعد في تقرير الصيانة الدورية: المتابعة على ذلك المصعد وحده
+      var fu = d.unit ? String(d.unit) : '';
+      if (fu && String(o.equip || '').split('، ').indexOf(fu) === -1) throw new Error('المصعد ليس في هذه العملية.');
       var nf = create({
         hotel_id: o.hotel_id, type: o.type, kind: 'corrective', source: 'engineer', con_id: o.con_id,
-        floor_id: o.floor_id, room: o.room, equip: o.equip, symptom: fn, follow_of: woId, description: fn
+        floor_id: o.floor_id, room: o.room, equip: fu || o.equip, symptom: fu ? 'متابعة صيانة دورية' : fn, follow_of: woId, description: fn
       }, me ? me.name : s.id).order;
       d.created = nf.wo_id; note = 'فُتحت متابعة ' + nf.wo_id + ': ' + fn;
     } else if (action === 'assign') {
