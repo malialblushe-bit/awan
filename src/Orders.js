@@ -173,7 +173,7 @@ var Orders = (function () {
   }
 
   /** d: outcome + حقول التقرير. custom: [{list, ar}] بنود جديدة بزر + */
-  function conSubmit(s, woId, d) {
+  function conSubmit(s, woId, d, opt) {
     var o = Db.get('WorkOrders', woId);
     if (!o || o.con_id !== s.id) throw new Error('العملية غير موجودة.');
     if (o.status !== 'assigned' && o.status !== 'in_progress' && o.status !== 'lead') throw new Error('هذه العملية ليست بانتظار تقريرك الآن.');
@@ -232,6 +232,8 @@ var Orders = (function () {
       leave: d.leave || '', ret: d.ret || '', title: d.title || '', body: d.body || '', at: t.getTime(),
       att: d.att || [], by: s.lead_name ? s.lead_name + ' (قائد الفريق)' : '', pct: d.pct || ''
     };
+    // الصيانة الدورية من المكتب بتاريخ تنفيذ سابق يحدده القائد: تاريخه هو تاريخ الزيارة، ووقت الإرسال محفوظ للتحقق
+    if (opt && opt.doneAt && oc === 'pm') { report.at = opt.doneAt.getTime(); report.sent = t.getTime(); }
     // عدد الخدمة المتكررة في الوحدة (2–3)؛ غيرها 1 فلا يُسجَّل
     if (o.type === 'ac' && d.qty && rS && rS.length) { var qy = {}; report.action.forEach(function (a) { var n = Math.floor(Number(d.qty[a]) || 1); if (rS.indexOf(a) !== -1 && n > 1) qy[a] = Math.min(n, QTY_MAX_); }); if (Object.keys(qy).length) report.qty = qy; }
     if (pjActs && pjActs.a) report.done = pjActs.a.filter(function (r) { return r.done; }).map(function (r) { return r.n; });
@@ -342,6 +344,18 @@ var Orders = (function () {
     if (isPm) pmParse_(d, con.type, hotelId);
     else if ((con.type === 'el' || con.type === 'sf') && d.outcome !== 'report' && !d.working) throw new Error(con.type === 'sf' ? 'حدّد: هل النظام يعمل الآن؟' : 'حدّد: هل المصعد يعمل الآن؟');
     if (con.type === 'sf' && !isPm && !Safety.isSys(d.sys)) throw new Error('اختر النظام.');
+    // القائد من المكتب: تاريخ التنفيذ إلزامي، لا بعد اليوم ولا قبل بداية العقد (يتحقق منه المهندس في المطابقة)
+    var doneAt = null;
+    if (isPm && s.web) {
+      var dm = String(d.done_on || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!dm) throw new Error('حدّد تاريخ تنفيذ الصيانة الدورية.');
+      var dd = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), 12, 0, 0), dk = dayStr_(dd), tk = dayStr_(now_());
+      if (dk !== dm[1] + '-' + dm[2] + '-' + dm[3]) throw new Error('تاريخ التنفيذ غير صحيح.');
+      if (dk > tk) throw new Error('تاريخ التنفيذ لا يكون بعد اليوم.');
+      var cS = activeContract(hotelId, con.type, con.con_id);
+      if (cS && cS.start && dk < dayStr_(new Date(cS.start))) throw new Error('تاريخ التنفيذ قبل بداية العقد.');
+      if (dk < tk) doneAt = dd;
+    }
     var o = create({
       hotel_id: hotelId, type: con.type, kind: isPm ? 'periodic' : (d.outcome === 'report' ? 'report' : (d.outcome === 'fix' ? 'corrective' : 'diag')), source: 'contractor', con_id: con.con_id,
       floor_id: d.floor_id || '', room: d.room || '', equip: isPm ? (con.type === 'sf' ? '' : (d.units || []).join('، ')) : (d.equip || ''),
@@ -351,8 +365,11 @@ var Orders = (function () {
     // من الباركود: الوصول مسجّل اليوم شرط، والصيانة الدورية تبدأ من وقت الوصول
     var t0 = now_(), vis = s.web ? null : visitToday(con.con_id, hotelId);
     if (isPm && vis) t0 = new Date(vis.at);
-    Db.update('WorkOrders', o.wo_id, { arrived_at: t0, work_from: t0 });
-    var res = conSubmit(s, o.wo_id, d);
+    var up = { arrived_at: t0, work_from: t0 };
+    // تاريخ سابق: العملية تُنسب لشهر التنفيذ (القياس وشارة الدورية وسجل المصعد)
+    if (doneAt) { up = { arrived_at: doneAt, work_from: doneAt, created_at: doneAt, assigned_at: doneAt }; log_(o.wo_id, s.lead_name || con.name, 'done_on', '', '', 'تاريخ التنفيذ ' + dayStr_(doneAt) + ' حدده قائد الفريق، والإرسال ' + dayStr_(now_())); }
+    Db.update('WorkOrders', o.wo_id, up);
+    var res = conSubmit(s, o.wo_id, d, { doneAt: doneAt });
     res.id = o.wo_id;
     return res;
   }

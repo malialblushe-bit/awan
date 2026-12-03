@@ -1265,10 +1265,25 @@ t('قائد فريق المصاعد: الفني ينهي ويرسل للقائد
   const d2 = run(`Db.get('WorkOrders', '${r2.id}')`); eq(d2.status, 'decision'); eq(Number(d2.quote), 4500); eq(d2.quote_no, 'Q-7');
   // الصيانة الدورية من المكتب برقم القائد (قرار 3 ديسمبر): بلا تسجيل وصول، والبنود والتقرير الموقّع إلزامية كالموقع
   const g38 = 'x'.repeat(38);
-  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': 'xx', 'w|مصعد النزلاء 1': 'نعم', att: ${JSON.stringify(pdf)} })`, 'ناقصة');
-  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': '${g38}', 'w|مصعد النزلاء 1': 'نعم' })`, 'التقرير الفني');
-  const pmw = run(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': '${g38}', 'w|مصعد النزلاء 1': 'نعم', att: ${JSON.stringify(pdf)} })`).result;
+  const day = (n) => run(`Utilities.formatDate(new Date(Date.now() + (${n}) * 864e5), 'Asia/Riyadh', 'yyyy-MM-dd')`);
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '${day(0)}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': 'xx', 'w|مصعد النزلاء 1': 'نعم', att: ${JSON.stringify(pdf)} })`, 'ناقصة');
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '${day(0)}', outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': '${g38}', 'w|مصعد النزلاء 1': 'نعم' })`, 'التقرير الفني');
+  const PMB = `outcome: 'pm', units: ['مصعد النزلاء 1'], 'g|مصعد النزلاء 1': '${g38}', 'w|مصعد النزلاء 1': 'نعم', att: ${JSON.stringify(pdf)}`;
+  // تاريخ التنفيذ إلزامي من المكتب، لا بعد اليوم ولا قبل بداية العقد
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', ${PMB} })`, 'تاريخ تنفيذ');
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '${day(1)}', ${PMB} })`, 'بعد اليوم');
+  throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '2000-01-01', ${PMB} })`, 'بداية العقد');
+  const pmw = run(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '${day(0)}', ${PMB} })`).result;
   const pmo = run(`Db.get('WorkOrders', '${pmw.id}')`); eq(pmo.kind, 'periodic'); eq(pmo.status, 'matching'); eq(pmo.hotel_id, HID);
+  eq(!!JSON.parse(pmo.report).pop().sent, false); // اليوم: وقت الإرسال نفسه
+  // تاريخ سابق: الزيارة بتاريخها، ووقت الإرسال محفوظ للمهندس، والسجل يذكره
+  run(`Db.update('Contracts', '${ctr}', { start: new Date(Date.now() - 30 * 864e5) })`);
+  const pmb = run(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', done_on: '${day(-3)}', ${PMB} })`).result;
+  const ob = run(`Db.get('WorkOrders', '${pmb.id}')`), rb = JSON.parse(ob.report).pop();
+  eq(run(`Utilities.formatDate(new Date(${rb.at}), 'Asia/Riyadh', 'yyyy-MM-dd')`), day(-3));
+  eq(run(`Utilities.formatDate(new Date(Db.get('WorkOrders', '${pmb.id}').created_at), 'Asia/Riyadh', 'yyyy-MM-dd')`), day(-3));
+  if (!(rb.sent > rb.at)) throw new Error('sent time');
+  eq(run(`Db.all('WOLog', l => l.wo_id === '${pmb.id}' && l.action === 'done_on').length`), 1);
   // من الويب: الدورية وحدها للقائد، وبقية العمليات الجديدة من الفندق
   throws(`apiConAct('${L.token}', 'new', null, { hotel_id: '${HID}', outcome: 'fix', equip: 'مصعد النزلاء 1', working: 'نعم' })`, 'من الفندق فقط');
   const acw = run(`apiPinWebLogin('${acPin}')`).token;
