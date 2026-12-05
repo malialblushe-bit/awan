@@ -59,26 +59,36 @@ var Db = (function () {
   function refreshRef() { SCHEMA.forEach(function (t) { bump_(t.name); }); dirty = {}; }
   function enc_(values) { return JSON.stringify(values, function (k, v) { var raw = this[k]; return raw instanceof Date ? { $d: raw.getTime() } : v; }); }
   function dec_(str) { return JSON.parse(str, function (k, v) { return v && typeof v === 'object' && v.$d != null && Object.keys(v).length === 1 ? new Date(v.$d) : v; }); }
+  // مفاتيح ثابتة لكل جدول والإصدار داخل القيمة (مراجعة سجل البطء 5 ديسمبر): كان الإصدار في اسم المفتاح، فكل كتابة تترك نسخة قديمة
+  // تبقى 6 ساعات، فتمتلئ الذاكرة المؤقتة بنسخ الجداول كثيرة الكتابة وتُطرد الجداول المرجعية (الأدوار والقوائم والإعدادات) فتُقرأ من الملف.
+  // الآن الكتابة تستبدل النسخة نفسها، وكل جزء يحمل إصداره فلا يُخلط جزء من نسختين.
+  function unpack_(t, meta, got) {
+    var v = ver_(t), mm = String(meta || ''), k = mm.indexOf('|');
+    if (k < 0 || mm.slice(0, k) !== v) return null;
+    var n = Number(mm.slice(k + 1)) || 0, str = '', pre = v + '|';
+    if (!n) return null;
+    for (var i = 0; i < n; i++) { var x = got['R:' + t + ':' + i]; if (x == null || x.slice(0, pre.length) !== pre) return null; str += x.slice(pre.length); }
+    return dec_(str);
+  }
+  function chunkKeys_(t, meta) { var mm = String(meta || ''), k = mm.indexOf('|'), n = k < 0 ? 0 : Number(mm.slice(k + 1)) || 0, ks = []; for (var i = 0; i < n; i++) ks.push('R:' + t + ':' + i); return ks; }
   function cacheGet_(table) {
     var c = cache_(); if (!c) return null;
     var t0 = Date.now();
     try {
-      var base = 'R:' + table + ':' + ver_(table), n = Number(c.get(base) || 0);
-      if (!n) return null;
-      var keys = []; for (var i = 0; i < n; i++) keys.push(base + ':' + i);
-      var got = c.getAll(keys), str = '';
-      for (var j = 0; j < n; j++) { if (got[keys[j]] == null) return null; str += got[keys[j]]; }
-      return dec_(str);
+      var meta = c.get('R:' + table), ks = chunkKeys_(table, meta);
+      if (!ks.length) return null;
+      return unpack_(table, meta, c.getAll(ks));
     } catch (e) { return null; } finally { pm_('cacheMs', t0); }
   }
   function cachePut_(table, values) {
     var c = cache_(); if (!c) return;
     var t0 = Date.now();
     try {
-      var base = 'R:' + table + ':' + ver_(table), str = enc_(values), m = {}, n = Math.ceil(str.length / CHUNK) || 1;
+      var v = ver_(table), str = enc_(values), m = {}, n = Math.ceil(str.length / CHUNK) || 1;
       if (n > MAX_CHUNKS) return; // جدول أكبر من المعقول للذاكرة المؤقتة: يُقرأ من الملف
-      for (var i = 0; i < n; i++) m[base + ':' + i] = str.slice(i * CHUNK, (i + 1) * CHUNK);
-      c.putAll(m, CACHE_TTL); c.put(base, String(n), CACHE_TTL);
+      for (var i = 0; i < n; i++) m['R:' + table + ':' + i] = v + '|' + str.slice(i * CHUNK, (i + 1) * CHUNK);
+      m['R:' + table] = v + '|' + n;
+      c.putAll(m, CACHE_TTL);
     } catch (e) { } finally { pm_('cacheMs', t0); }
   }
 
@@ -115,13 +125,13 @@ var Db = (function () {
     try {
       var need = tables.filter(function (t) { return !memo[t] && cached_(t) && tableDef(t); });
       if (!need.length) return 0;
-      var bases = need.map(function (t) { return 'R:' + t + ':' + ver_(t); }), meta = c.getAll(bases), keys = [], plan = [];
-      need.forEach(function (t, i) { var n = Number(meta[bases[i]] || 0); if (!n) return; var ks = []; for (var k = 0; k < n; k++) ks.push(bases[i] + ':' + k); plan.push({ t: t, ks: ks }); keys = keys.concat(ks); });
+      var bases = need.map(function (t) { return 'R:' + t; }), meta = c.getAll(bases), keys = [], plan = [];
+      need.forEach(function (t, i) { var ks = chunkKeys_(t, meta[bases[i]]); if (!ks.length) return; plan.push({ t: t, m: meta[bases[i]] }); keys = keys.concat(ks); });
       if (!keys.length) return 0;
       var got = c.getAll(keys), n = 0;
       plan.forEach(function (p) {
-        var str = ''; for (var k = 0; k < p.ks.length; k++) { if (got[p.ks[k]] == null) return; str += got[p.ks[k]]; }
-        var cv = dec_(str), ch = cv[0].map(String);
+        var cv = unpack_(p.t, p.m, got); if (!cv) return;
+        var ch = cv[0].map(String);
         memo[p.t] = { head: ch, rows: cv.slice(1).map(function (v) { return toObj_(ch, v); }), fromCache: true }; touched[p.t] = 1; n++;
         if (typeof Perf !== 'undefined') Perf.cached = (Perf.cached || 0) + 1;
       });

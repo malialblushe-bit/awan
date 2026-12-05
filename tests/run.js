@@ -1610,6 +1610,24 @@ t('سجل البطء: كل دالة api ملفوفة بالقياس، والعم
   eq(run(`apiAdmLaunchInventory('${adminTok}')`).perf[0].fn, 'apiEngBoot');
 });
 
+t('الذاكرة المؤقتة: مفتاح ثابت لكل جدول والإصدار في القيمة، فلا تتراكم نسخ قديمة ولا تُقرأ نسخة بإصدار سابق', () => {
+  run(`Db.reset(); Db.all('Floors')`);
+  const meta1 = run(`CacheService.getScriptCache().get('R:Floors')`);
+  eq(/^\d+\|\d+$/.test(String(meta1)), true);
+  // كتابة على الجدول: النسخة تُستبدل بالمفتاح نفسه، ولا يبقى مفتاح بإصدار في اسمه
+  const fid = run(`Db.all('Floors')[0].floor_id`);
+  run(`Db.update('Floors', '${fid}', { name: Db.get('Floors', '${fid}').name }); Db.flush(); Db.reset(); Db.all('Floors')`);
+  const meta2 = run(`CacheService.getScriptCache().get('R:Floors')`);
+  eq(meta2 !== meta1, true);
+  eq(run(`CacheService.getScriptCache().get('R:Floors:' + ${JSON.stringify(String(meta1).split('|')[0])})`), null);
+  // جزء بإصدار آخر لا يُقبل: يُقرأ الجدول من الملف
+  run(`(function(){var c=CacheService.getScriptCache(),m=String(c.get('R:Floors')),v=m.split('|')[0];c.put('R:Floors:0','999|'+String(c.get('R:Floors:0')).slice(v.length+1));})()`);
+  run(`Db.reset(); Perf.reads = 0; Db.all('Floors')`);
+  eq(run(`Perf.reads`), 1);
+  run(`Db.reset(); Perf.reads = 0; Db.all('Floors')`);
+  eq(run(`Perf.reads`), 0);
+});
+
 t('القفل للكتابة فقط: الدخول بلا قفل، والإقلاع يُبنى بعد فك القفل برد خفيف وبلا إعادة قراءة ما قُرئ', () => {
   const ss = run(`Db.ss()`);
   // الدخول بالرقم: لا قراءة واحدة تحت القفل

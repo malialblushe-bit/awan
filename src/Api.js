@@ -148,32 +148,32 @@ function elevatorsOf_(hotelId) {
 }
 
 /** مرفقات التقارير: صورة أو PDF (حتى 3) في مجلد الصور، وتعيد معرّفات Drive */
-function saveFiles_(list, prefix, max) {
-  if (!list || !list.length) return [];
-  var folder = DriveApp.getFolderById(Db.setting('photos_folder_id'));
-  return list.slice(0, max || 3).map(function (dataUrl, i) {
-    var m = String(dataUrl).match(/^data:(image\/[\w.+-]+|application\/pdf);base64,(.+)$/);
-    if (!m) throw new Error('صيغة المرفق غير مقبولة: صورة أو PDF.');
-    var ext = m[1] === 'application/pdf' ? '.pdf' : '.jpg';
-    var f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], prefix + '-' + Date.now() + '-' + i + ext));
-    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* قد يمنعها الحساب */ }
-    return f.getId();
-  });
+// حفظ المرفقات في Drive (مراجعة سجل البطء 5 ديسمبر: «المعالجة» 3–9 ث كانت Drive): مشاركة كل ملف وحده كانت تأخذ ثانية أو أكثر،
+// فصارت المشاركة بالرابط على المجلد مرة واحدة والملفات ترثها (PH_SHARED)، وإن رفض الحساب مشاركة المجلد تبقى لكل ملف كما كانت.
+// وزمن Drive يُحسب في «اتصالات خارجية» بسجل البطء.
+function photoFolder_() {
+  var id = Db.setting('photos_folder_id'), folder = DriveApp.getFolderById(id), P = PropertiesService.getScriptProperties(), shared = P.getProperty('PH_SHARED') === String(id);
+  if (!shared) { try { folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); P.setProperty('PH_SHARED', String(id)); shared = true; } catch (e) { shared = false; } }
+  return { folder: folder, shared: shared };
 }
-
-function savePhotos_(list, prefix) {
+function putFiles_(list, prefix, max, re) {
   if (!list || !list.length) return [];
-  var folderId = Db.setting('photos_folder_id');
-  var folder = DriveApp.getFolderById(folderId);
-  return list.slice(0, 6).map(function (dataUrl, i) {
-    var m = String(dataUrl).match(/^data:(image\/\w+);base64,(.+)$/);
-    if (!m) throw new Error('صيغة الصورة غير مقبولة.');
-    var blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], prefix + '-' + Date.now() + '-' + i + '.jpg');
-    var f = folder.createFile(blob);
-    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* قد يمنعها الحساب */ }
-    return f.getId();
-  });
+  var t0 = Date.now();
+  try {
+    var F = photoFolder_();
+    return list.slice(0, max).map(function (dataUrl, i) {
+      var m = String(dataUrl).match(re);
+      if (!m) throw new Error(re === IMG_RE_ ? 'صيغة الصورة غير مقبولة.' : 'صيغة المرفق غير مقبولة: صورة أو PDF.');
+      var ext = m[1] === 'application/pdf' ? '.pdf' : '.jpg';
+      var f = F.folder.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], prefix + '-' + Date.now() + '-' + i + ext));
+      if (!F.shared) { try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* قد يمنعها الحساب */ } }
+      return f.getId();
+    });
+  } finally { if (typeof Perf !== 'undefined') { Perf.net = (Perf.net || 0) + 1; Perf.netMs = (Perf.netMs || 0) + (Date.now() - t0); } }
 }
+var IMG_RE_ = /^data:(image\/\w+);base64,(.+)$/, FILE_RE_ = /^data:(image\/[\w.+-]+|application\/pdf);base64,(.+)$/;
+function saveFiles_(list, prefix, max) { return putFiles_(list, prefix, max || 3, FILE_RE_); }
+function savePhotos_(list, prefix) { return putFiles_(list, prefix, 6, IMG_RE_); }
 
 function ensureSchemaVersion_() {
   if (String(Db.setting('schema_version')) === String(SCHEMA_VERSION)) return;
