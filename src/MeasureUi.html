@@ -252,8 +252,6 @@ var SVM={c:{},m:null,open:false,
   x+=SVM.kc(T('المرافق في موعدها'),pp(d.fac),F('{0} من {1} مرفق',d.fac[0],d.fac[1]),cl(d.fac,90));
   x+=SVM.kc(T('بلاغات الإصابة ضمن الزمن'),pp(d.flags),d.flags[1]?F('{0} من {1} · خلال {2} ساعة',d.flags[0],d.flags[1],d.slaH):T('لا بلاغات'),cl(d.flags,90));
   x+=SVM.kc(T('الالتزام بفحص المصائد'),pp([t.done||0,t.due||0]),t.due?F('{0} فحص من {1}',t.done,t.due)+(t.finds?' · '+F('آفة في {0}',t.finds):''):F('{0} مصيدة نشطة',t.active||0),cl([t.done||0,t.due||0],90))+'</div>';
-  var ty=(d.types||[]).filter(function(z){return z.n}).sort(function(a,b){return b.n-a.n});
-  if(ty.length)x+='<div class="kst-t w">'+ty.map(function(z){return SVM.bar(esc(z.t),[['c',z.d/z.n*100],['o',(z.n-z.d)/z.n*100]],F('{0} من {1} مكتمل',z.d,z.n))}).join('')+'</div>'+SVM.key([['c','مكتمل'],['o','لم يكتمل']]);
   return x+'</div>'},
  // المياه (من بيانات الصفحة): الكمية والرحلات · المعتمد · بانتظار المطابقة · المكرر والمرفوض، والمقارنة بالأيام نفسها من الشهر السابق
  wt:function(){var w=W.b.water,hf=(WT.v||{}).h||'all',m=SVM.mon(),cur=m===SVM.cur(),pm=W.monShift(m,-1),inH=function(k){return hf==='all'||k===hf},ser=w.ser||{},fmt=function(n){return (Math.round(n*10)/10).toLocaleString('en')};
