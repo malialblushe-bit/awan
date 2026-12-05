@@ -542,6 +542,8 @@ t('الأداء: يُحسب مسبقاً في KpiSummary بعد الإغلاق (
   if (!(d.infoN >= 1) || d.infoOk !== 0) throw new Error('الموثوقية: ' + JSON.stringify(d));
   if (!(d.respN >= 1)) throw new Error('الاستجابة لم تُحسب');
   eq(d.parts['الكمبروسر'], 1);
+  // العمليات في الفترة بنوعها (تمكين الأداء): المرفوع والمغلق والمفتوح
+  if (!(d.kr && d.kr.req >= 1 && d.kc && d.kc.req >= 1 && typeof d.open === 'number' && typeof d.stopped === 'number')) throw new Error('kr/kc: ' + JSON.stringify({ kr: d.kr, kc: d.kc, open: d.open }));
   const el = run(`Kpi.rows(r => r.hotel_id === '${HID}', 6)`).filter(r => r.con !== con);
   eq(el.reduce((a, r) => a + r.d.trapped, 0), 1);
   eq(el.reduce((a, r) => a + r.d.rescueN, 0), 1);
@@ -2120,6 +2122,17 @@ t('التكييف: عدد الخدمة المتكررة في الوحدة (1–3
     run(`Db.update('WorkOrders', '${iL}', { status: 'closed' })`); run(`apiAdmAcCode('${adminTok}', '${s1.hotel_id}', false)`);
   } eq(o.acts[0], R1 + ' × 2'); eq(o.prices[0], Number(pr[R1]) * 2);
   eq(o.amount, Number(pr[R1]) * 2 + Number(pr[N1]));
+});
+
+t('خدمات المرافق: إجمالي الشهر للنفايات (الرفع مقابل العقد وأسابيعه) والمكافحة (غرف النزلاء والمرافق والمصائد)، ونطاق الفنادق', () => {
+  const m = run(`Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM')`), hid = run(`Db.all('WasteVisits')[0].hotel_id`);
+  const wa = run(`apiSvcMonth('${adminTok}', 'wa', '${hid}', '${m}')`);
+  eq(wa.kind, 'wa'); eq(typeof wa.rem, 'number'); eq(Array.isArray(wa.weeks) && wa.weeks.length >= 1, true); eq(wa.weeks.some(w => w.cur), true);
+  const ph = run(`(Db.find('Contracts', function (c) { return c.type === 'pc'; }) || {}).hotel_ids`).split(',')[0];
+  const pc = run(`apiSvcMonth('${adminTok}', 'pc', '${ph}', '${m}')`);
+  if (!pc.none) { eq(pc.rooms.length, 2); eq(pc.fac.length, 2); eq(typeof pc.traps.due, 'number'); eq(Array.isArray(pc.types), true); }
+  throws(`apiSvcMonth('${adminTok}', 'wa', '${hid}', 'x')`, 'الشهر');
+  throws(`apiSvcMonth('${engTok}', 'wa', '${hid}', '${m}')`, 'صلاحية');
 });
 
 t('كشف المطابقة الفنية: المؤشرات الرئيسة والمعلومات الفنية بلا أسعار، واختيار الفندق', () => {

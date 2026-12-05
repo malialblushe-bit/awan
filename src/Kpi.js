@@ -58,9 +58,14 @@ var Kpi = (function () {
       respSum: 0, respN: 0, readyOk: 0, readyN: 0, infoOk: 0, infoN: 0, satSum: 0, satN: 0,
       trapped: 0, rescueSum: 0, rescueN: 0, rescueOk: 0, downMin: 0, downN: 0, pm: 0, respOk: 0, repairN: 0, repairOk: 0,
       readyW: 0, readyWOk: 0, repN: 0, okN: 0, qSum: 0, qN: 0, spend: 0, spendN: 0, okBy: {}, clSum: 0, clN: 0,
-      acts: {}, parts: {}, causes: {}, syms: {}, locs: {}
+      acts: {}, parts: {}, causes: {}, syms: {}, locs: {},
+      // العمليات في الفترة بنوعها (قرار صاحب المشروع 5 ديسمبر، شريط «العمليات في الفترة» في تمكين الأداء)
+      kr: {}, kc: {}, open: 0, stopped: hotelOrders.filter(function (o) { return o.con_id === conId && month_(o.created_at) === month && o.decision === 'stop'; }).length
     };
+    var OPN = ['assigned', 'in_progress', 'quote', 'lead', 'decision', 'pay', 'parts', 'matching'];
     mine.forEach(function (o) {
+      var kk = o.kind === 'periodic' ? 'pm' : o.kind === 'report' ? 'report' : o.follow_of ? 'follow' : 'req';
+      d.kr[kk] = (d.kr[kk] || 0) + 1; if (o.status === 'closed') d.kc[kk] = (d.kc[kk] || 0) + 1; if (OPN.indexOf(o.status) !== -1) d.open++;
       // الاستجابة: الطلبات التي أُسندت له ووصل إليها (لا ما فتحه بنفسه)
       var C = Orders.contractOf(R, o) || {};
       if (o.source !== 'contractor' && o.arrived_at && o.assigned_at) {

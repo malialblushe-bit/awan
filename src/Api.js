@@ -198,6 +198,8 @@ function upgradeSchema_() {
   if (Number(Db.setting('schema_version')) < 47) {
     Db.all('Users', function (u) { return u.role === 'supmgr' && !u.temp_until; }).forEach(function (u) { Db.update('Users', u.user_id, { secret_hash: '', salt: '', must_change: true }); });
   }
+  // v56: العمليات في الفترة بنوعها في ملخص المؤشرات (kr/kc/open/stopped): إعادة الحساب
+  if (Number(Db.setting('schema_version')) < 56) { try { Kpi.rebuild(); } catch (e) { } }
   // v37: خدمات التكييف صارت لكل عقد (كانت قائمة عامة واحدة): تُنسخ القائمة الحالية لكل عقد تكييف بلا خدمات
   if (Number(Db.setting('schema_version')) < 37) {
     var seedSv = svcSeed_();
@@ -2012,6 +2014,41 @@ function apiPcCompletion(token, conId, hotelId, month) {
 function apiPcTrapReport(token, conId, hotelId, month) {
   var s = Auth.need(token, SVC_ROLES_.concat(['supmgr', 'contractor']));
   return Ops.trapReport(pcScope_(s, conId), conId, hotelId, month);
+}
+/** إجمالي الشهر لخدمات المرافق (قرار صاحب المشروع 5 ديسمبر): النفايات والمكافحة بنمط لوحة الخدمات الفنية، لفندق وشهر، ويُقرأ عند فتح الخدمة */
+function apiSvcMonth(token, kind, hotelId, month) {
+  var s = Auth.need(token, SVC_ROLES_.concat(['supmgr', 'sup']));
+  if (Ops.supHotels(s).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('اختر الشهر.');
+  var TZ = 'Asia/Riyadh', DAY = 864e5, y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)), mDays = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  var a = new Date(month + '-01T00:00:00+03:00').getTime(), b = Math.min(Date.now(), a + mDays * DAY - 1);
+  if (kind === 'wa') {
+    var c = Orders.activeContract(hotelId, 'wa'), per = c ? Number(c.wa_per_week) || 0 : 0, cs = c ? Orders.ms(c.start) || 0 : 0;
+    var V = Db.all('WasteVisits', function (v) { var t = Orders.ms(v.at); return v.hotel_id === hotelId && t >= a && t <= b; });
+    var ok = V.filter(function (v) { return v.status !== 'rejected'; }), rem = ok.filter(function (v) { return v.truck === 'نعم' && v.removed === 'نعم'; });
+    var rated = ok.filter(function (v) { return Number(v.rating) > 0; }), came = ok.filter(function (v) { return v.truck === 'نعم'; });
+    var a0 = Math.max(a, cs), exp = per && b > a0 ? Math.round(per * (b - a0) / (7 * DAY)) : 0;
+    // الأسابيع داخل الشهر (تبدأ الأحد)
+    var wk = [], d0 = new Date(a + 3 * 36e5), st = a - ((d0.getUTCDay()) * DAY);
+    for (var w = st; w <= b; w += 7 * DAY) { var w0 = Math.max(w, a), w1 = Math.min(w + 7 * DAY - 1, b);
+      wk.push({ a: w0, n: rem.filter(function (v) { var t = Orders.ms(v.at); return t >= w0 && t <= w1; }).length, req: per ? Math.max(1, Math.round(per * (w1 - Math.max(w0, cs) + 1) / (7 * DAY))) : 0, cur: Date.now() >= w0 && Date.now() <= w1 + 1 }); }
+    return { kind: 'wa', month: month, per: per, exp: exp, rem: rem.length, visits: ok.length, noTruck: ok.filter(function (v) { return v.truck === 'لا'; }).length, rejected: V.length - ok.length,
+      avg: rated.length ? Math.round(10 * rated.reduce(function (x, v) { return x + Number(v.rating); }, 0) / rated.length) / 10 : null, rated: rated.length,
+      wash: came.length ? Math.round(100 * came.filter(function (v) { return v.washed === 'نعم'; }).length / came.length) : null, came: came.length, weeks: wk };
+  }
+  if (kind === 'pc') {
+    var pc = Orders.activeContract(hotelId, 'pc');
+    if (!pc) return { kind: 'pc', month: month, none: true };
+    var C = Ops.completion([hotelId], pc.con_id, hotelId, month), TR = Ops.trapReport([hotelId], pc.con_id, hotelId, month);
+    // لكل نوع منطقة: المكتمل من المستحق
+    var ty = {}; C.floors.forEach(function (f) {
+      if (f.rooms.length) { var g = ty['غرف النزلاء'] = ty['غرف النزلاء'] || [0, 0]; f.rooms.forEach(function (z) { g[1]++; if (z.done >= z.req) g[0]++; }); }
+      Object.keys(f.fac).forEach(function (t) { var q = ty[t] = ty[t] || [0, 0]; f.fac[t].forEach(function (z) { q[1]++; if (z.done >= z.req) q[0]++; }); });
+    });
+    return { kind: 'pc', month: month, con: pc.con_id, rooms: C.sum.rooms, fac: C.sum.fac, flags: C.sum.flags, slaH: C.sum.slaH, g: C.sum.g,
+      traps: { due: TR.sum.due, done: TR.sum.done, finds: TR.sum.finds, active: TR.sum.active }, types: Object.keys(ty).map(function (k) { return { t: k, d: ty[k][0], n: ty[k][1] }; }) };
+  }
+  throw new Error('نوع غير معروف.');
 }
 function pcScope_(s, conId) {
   if (s.role === 'contractor') { if (s.id !== conId) throw new Error('غير مصرح.'); return Db.all('Contracts', function (c) { return c.con_id === conId; }).reduce(function (a, c) { return a.concat(Orders.csv(c.hotel_ids)); }, []); }

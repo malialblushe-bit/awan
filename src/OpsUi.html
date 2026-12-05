@@ -270,7 +270,9 @@ var Z={
 var SV={tab:'pest',h:null,zf:'all',sel:{},multi:false,f:{},
  init:function(){var t=load(tokKey());if(!t)return;S.tok=t;call('apiSupBoot',t).then(function(b){bootLang(b.me,b.i18n);SV.b=b;SV.ro=false;render()}).catch(function(){S.tok=null;S.mode='';render()})},
  mgr:function(){return SV.b.me.role==='supmgr'},
- hid:function(){var b=SV.b,hs=b.hotels.filter(function(x){return (x.floors||[]).length});if(!hs.length)hs=b.hotels;if(!SV.h||!hs.some(function(x){return x.id===SV.h}))SV.h=hs[0]&&hs[0].id;return SV.h},
+ /** فنادق الخدمة الحالية: بأدوار، وبعقد الخدمة نفسها إن وُجد (قرار 5 ديسمبر: المغسلة لا تظهر في المكافحة والنفايات) */
+ hs:function(){var b=SV.b,hs=b.hotels.filter(function(x){return (x.floors||[]).length}),k=SV._k,hk=k?hs.filter(function(x){return x[k]}):hs;return hk.length?hk:hs},
+ hid:function(){var b=SV.b,hs=SV.hs();if(!hs.length)hs=b.hotels;if(!SV.h||!hs.some(function(x){return x.id===SV.h}))SV.h=hs[0]&&hs[0].id;return SV.h},
  hotel:function(){var id=SV.hid();return SV.b.hotels.filter(function(x){return x.id===id})[0]||{}},
  render:function(){
   if(!S.tok&&load(tokKey())&&!SV.tried){SV.tried=true;SV.init();return $('#app').innerHTML=hdr('الإشراف')}
@@ -287,14 +289,12 @@ var SV={tab:'pest',h:null,zf:'all',sel:{},multi:false,f:{},
   $('#app').innerHTML=hdr('الإشراف',right)+'<div class="shell"><aside class="rail" aria-label="الوحدات">'+rail+'</aside><div class="wrap wide">'+SV[SV.tab+'View']()+'</div></div><nav class="bnav mob ico" aria-label="التنقل">'+rail+'</nav>'+(SV.modal?SV.modal():'')},
  logout:function(){call('apiLogout',S.tok);store(tokKey(),null);S.tok=null;SV.b=null;S.mode='';render()},
  run:function(fn){var a=[].slice.call(arguments,1);return call.apply(null,[fn,S.tok].concat(a)).then(function(r){if(r&&r.boot)SV.b=r.boot;render();return r})},
- hotelChips:function(){var b=SV.b,hs=b.hotels.filter(function(x){return (x.floors||[]).length});if(hs.length<2)return '';return '<div class="chips">'+hs.map(function(x){return '<button class="chip'+(SV.hid()===x.id?' on':'')+'" onclick="SV.h=\''+x.id+'\';SV.sel={};render()">'+esc(x.name)+'</button>'}).join('')+'</div>'},
+ hotelChips:function(){var hs=SV.hs();if(SV._noCh||hs.length<2)return '';return '<div class="chips">'+hs.map(function(x){return '<button class="chip'+(SV.hid()===x.id?' on':'')+'" onclick="SV.h=\''+x.id+'\';SV.sel={};render()">'+esc(x.name)+'</button>'}).join('')+'</div>'},
  // ── المكافحة
  pestView:function(){var b=SV.b,hid=SV.hid(),st=b.pest.hotels[hid];if(!st)return '<div class="card muted">لا فنادق مسندة إليك. راجع مشرف النظام.</div>';
   var sub='<div class="subnav" role="tablist">'+[['map','الخريطة'],['log','سجل المعالجات'],['traps','سجل المصائد']].concat((SV.b.pestTech||[]).length&&!SV.ro?[['tech','التقارير الفنية'+((SV.b.pestTech||[]).filter(function(m){return m.status==='open'&&m.hotel_id===hid}).length?' ('+SV.b.pestTech.filter(function(m){return m.status==='open'&&m.hotel_id===hid}).length+')':'')]]:[]).concat((SV.mgr()&&!SV.ro)||SV.b.me.role==='admin'||SV.b.me.role==='gm'?[['plan','الجدولة']]:[]).map(function(x){return '<button role="tab" class="'+((SV.pv||'map')===x[0]?'on':'')+'" data-k="'+x[0]+'" onclick="SV.pv=this.dataset.k;SV.multi=false;SV.sel={};render()">'+x[1]+'</button>'}).join('')+'</div>';
   var c=Z.counts(st),ho=SV.hotel(),h='<div class="stack">'+sub+SV.hotelChips();
-  var gq={n:0,ok:0,av:0};st.floors.forEach(function(fl){fl.zones.forEach(function(z){if(!z.quota)return;gq.n++;if(z.monthN>=z.quota)gq.ok++;else if(z.flags.indexOf('ready')!==-1)gq.av++})});
   if(SV.pv==='traps')return h+'<p class="small muted" style="margin:0">المتعهد: <b data-nt="1">'+esc(ho.pc?ho.pc.name:'لا عقد ساري')+'</b></p>'+Z.trapLog(st.trapLog)+'</div>';   // سجل المصائد بمؤشراته هو لا مؤشرات الخريطة
-  if(gq.n)h+='<div class="card" style="padding:12px 14px"><b>غرف النزلاء هذا الشهر</b><div class="chips" style="gap:6px;margin-top:8px"><span class="pill st-closed">مكتملة '+gq.ok+'</span><span class="pill st-review">متاحة الآن '+gq.av+'</span><span class="pill st-assigned">لم تُتح بعد '+(gq.n-gq.ok-gq.av)+'</span><span class="small muted">من '+gq.n+' غرفة</span></div></div>';
   h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px"><button class="tile tbtn" onclick="SV.pv=\'map\';SV.setF(\'inf\')"><p class="k">بلاغات إصابة مفتوحة</p><p class="v" style="color:var(--st-inf)">'+c.inf+'</p></button><button class="tile tbtn" onclick="SV.pv=\'map\';SV.setF(\'ready\')"><p class="k">غرف متاحة للرش اليوم</p><p class="v" style="color:var(--st-ready)">'+c.ready+'</p></button><button class="tile tbtn" onclick="SV.pv=\'map\';SV.setF(\'due\')"><p class="k">مرافق حان رشها</p><p class="v" style="color:var(--st-dueT)">'+c.due+'</p></button><div class="tile"><p class="k">المتعهد</p><p style="font-weight:700;margin:4px 0 0">'+esc(ho.pc?ho.pc.name:'لا عقد ساري')+'</p></div></div>';
   var lg=(b.pest.logs||[]).filter(function(l){return l.hotel_id===hid&&l.kind!=='trap'}).slice(0,40);
   if(SV.pv==='plan')return h+SV.planView()+'</div>';
@@ -358,13 +358,6 @@ var SV={tab:'pest',h:null,zf:'all',sel:{},multi:false,f:{},
   return h+'</div></div>'},
  // ── النفايات
  week:function(t){var d=new Date(t),day=(d.getDay()+1)%7;d.setHours(0,0,0,0);return d.getTime()-day*864e5},
- wasteSummary:function(visits,ho){visits=visits.filter(function(v){return v.status!=='rejected'});var now=Date.now(),wk=SV.week(now),h='',per=ho.wa?ho.wa.perWeek:0;
-  var weeks=[0,1,2,3].map(function(i){var a=wk-i*7*864e5,b=a+7*864e5,vs=visits.filter(function(v){return v.at>=a&&v.at<b});return {a:a,n:vs.filter(function(v){return v.truck==='نعم'&&v.removed==='نعم'}).length,all:vs.length,noT:vs.filter(function(v){return v.truck==='لا'}).length}});
-  var rated=visits.filter(function(v){return v.rating}),avg=rated.length?Math.round(rated.reduce(function(s,v){return s+v.rating},0)/rated.length*10)/10:null,came=visits.filter(function(v){return v.truck==='نعم'}),wash=came.length?Math.round(100*came.filter(function(v){return v.washed==='نعم'}).length/came.length):null;
-  h+='<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px"><div class="tile"><p class="k">هذا الأسبوع</p><p class="v">'+weeks[0].n+(per?' / '+per:'')+'</p><p class="s">رفع مكتمل'+(per?' مقابل المطلوب':'')+'</p></div><div class="tile"><p class="k">لم تحضر الشاحنة</p><p class="v" style="color:var(--redD)">'+weeks.reduce(function(s,w){return s+w.noT},0)+'</p><p class="s">آخر 4 أسابيع</p></div><div class="tile"><p class="k">متوسط النظافة</p><p class="v">'+(avg==null?'—':avg+' / 5')+'</p><p class="s">من '+rated.length+' زيارة</p></div><div class="tile"><p class="k">الغسل بعد الترحيل</p><p class="v">'+(wash==null?'—':wash+'٪')+'</p><p class="s">من '+came.length+' زيارة</p></div></div>';
-  var cs=ho.wa?ho.wa.start||0:0;weeks=weeks.filter(function(w,i){return i===0||w.a+7*864e5>cs});
-  if(per)h+='<div class="card stack" style="gap:8px"><h3 style="font-size:15px">الرفع الأسبوعي مقابل العقد ('+per+' مرات)</h3>'+weeks.map(function(w,i){var pc=Math.min(100,Math.round(100*w.n/per)),miss=Math.max(0,per-w.n);return '<div><div class="row small"><span>'+(i===0?'هذا الأسبوع':'أسبوع '+dmy(w.a))+'</span><b style="color:'+(i>0&&miss?'#8E3A2E':'var(--navy)')+'">'+w.n+' / '+per+(i>0&&miss?' · فائت '+miss:'')+'</b></div><div style="height:8px;border-radius:6px;background:var(--mist);overflow:hidden"><i style="display:block;height:100%;width:'+pc+'%;background:'+(pc>=100?'#245244':i===0?'var(--gold)':'#A4483A')+'"></i></div></div>'}).join('')+'</div>';
-  return h},
  visitRow:function(v){var rj=v.status==='rejected',can=!!(SV.b&&SV.b.canReject)&&!rj&&S.mode!=='con';
   var h='<div class="card stack" style="gap:6px;padding:12px 14px'+(rj?';opacity:.7;border-color:#E7B9AF':'')+'"><div class="row" style="flex-wrap:wrap;gap:6px"><b>'+dmy(v.at)+' '+hm(v.at)+'</b><span class="small muted"><span data-nt="1">'+esc(v.by)+'</span>'+(v.dist!=null?' · على بعد '+v.dist+' م':'')+'</span>'+(rj?'<span class="pill st-late">مرفوضة</span>':'')+'</div>';
   h+='<div class="chips" style="gap:6px">'+[['الشاحنة',v.truck],['الترحيل',v.removed],['الغسل',v.washed]].filter(function(x){return x[1]}).map(function(x){return '<span class="pill '+(x[1]==='نعم'?'st-closed':'st-late')+'">'+x[0]+': '+x[1]+'</span>'}).join('')+(v.left?'<span class="pill st-review">متبقٍ '+v.left+' عربات</span>':'')+'<span class="pill st-assigned">النظافة '+v.rating+' / 5</span></div>';
@@ -377,7 +370,6 @@ var SV={tab:'pest',h:null,zf:'all',sel:{},multi:false,f:{},
  reject:function(id){var r=($('#svrj')||{}).value||'';SV.run('apiWaReject',id,r).then(function(){SV.rj=null;toast('رُفضت الزيارة ولن تُحسب في المؤشرات.')})},
  wasteView:function(){var b=SV.b,hid=SV.hid(),ho=SV.hotel(),vs=b.waste.filter(function(v){return v.hotel_id===hid});
   var h='<div class="stack">'+SV.hotelChips()+'<div class="alert a-sand"><b>التسجيل من باركود منطقة النفايات في الفندق</b>'+(ho.geo?'<span> · يُتحقق من الموقع</span>':'')+'<br>'+(ho.wa?'<span>المتعهد:</span> <span data-nt="1">'+esc(ho.wa.name)+'</span>':'<span>لا يوجد عقد نفايات ساري.</span>')+(ho.carts?' · <span>السعة '+ho.carts+' عربات</span>':'')+'</div>';
-  h+=SV.wasteSummary(vs,ho);
   h+='<h3 style="font-size:16px">سجل الزيارات ('+vs.length+')</h3>'+(SV.b.canReject?'<p class="small muted" style="margin:0">الزيارة المرفوضة لا تُحسب في الرفع ولا في التقييم.</p>':'')+(vs.length?vs.slice(0,40).map(SV.visitRow).join(''):'<div class="card muted" style="text-align:center">لا زيارات مسجلة بعد.</div>');
   return h+'</div>'},
  // ── الجدولة (مدير الإشراف)
