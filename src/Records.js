@@ -77,6 +77,12 @@ var Records = (function () {
         }
       }
     });
+    // حالة المعدة: الإيقاف التشغيلي والصيانة الدورية والإعادة للعمل (لا تدخل في أيام توقف العطل)
+    Stops.between(hid, 'el', t0, t1).forEach(function (x) {
+      if (!E[x.u]) return;
+      if (inR(x.from)) E[x.u].events.push({ at: x.from, k: 'stop', t: Stops.ST[x.st], d: [x.reason, x.note, x.by].filter(String).join(' · '), id: '' });
+      if (x.to && inR(x.to)) E[x.u].events.push({ at: x.to, k: 'run', t: 'عاد للعمل', d: [x.toNote, x.toBy].filter(String).join(' · '), id: '' });
+    });
     names.forEach(function (n) { var x = E[n]; x.down = Math.round(x.down * 10) / 10; x.value = Math.round(x.value); x.events.sort(function (a, b) { return b.at - a.at; }); });
     parts.sort(function (a, b) { return b.at - a.at; });
     var ctr = Orders.activeContract(hid, 'el');

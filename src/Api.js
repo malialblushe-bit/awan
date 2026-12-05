@@ -226,7 +226,7 @@ function apiReqBoot(code) {
   return {
     hotel: { code: h.code, name: h.name, towers: towersOf_(h), brand: h.brand || 'nawazi' },
     floors: floorsOf_(h.hotel_id),
-    elevators: elevatorsOf_(h.hotel_id),
+    elevators: elevatorsOf_(h.hotel_id), ust: Stops.open(h.hotel_id),
     has: { ac: !!Orders.activeContract(h.hotel_id, 'ac'), el: !!Orders.activeContract(h.hotel_id, 'el'), pc: !!Orders.activeContract(h.hotel_id, 'pc'), sf: !!Orders.activeContract(h.hotel_id, 'sf') },
     pests: listsFor_('pc').pest,
     syms: { ac: listsFor_('ac').sym, el: listsFor_('el').sym, sf: listsFor_('sf').sym },
@@ -267,6 +267,7 @@ function apiReqSubmit(code, d) {
     if (d.type === 'ac') d.equip = acPick_(h.hotel_id, d);
     var photos = savePhotos_(d.photos, 'REQ');
     // لا طلب مكرر (قرار صاحب المشروع 26 نوفمبر): طلب مفتوح على المصعد نفسه أو الموقع نفسه ← يُضاف التوصيف إليه ولا يُنشأ جديد
+    Stops.guard(h.hotel_id, d.type, d.equip);
     var dup = Orders.dupOpen(h.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
     if (dup) { var dr = Orders.addToDup(dup, String(d.name).trim(), d.symptom, d.description, d.trapped === 'yes', photos, d.sev, d.equip); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return dr; }
     var r = Orders.create({
@@ -360,6 +361,8 @@ function conBoot_raw(s) {
           hotels[hid].cons = { ac: { services: svcOf_(c).filter(function (x) { return !anyP || pk[svcNorm_(x.ar)] || x.q || x.ar === REPL_.comp || x.ar === REPL_.unit; }) } }; }
         // السلامة: وحدات الفندق وخطة الفحص الدوري لكل نظام
         if (c.type === 'sf') { var sfm = Safety.hotelMeta(hid); hotels[hid].sfu = Safety.units(hid); hotels[hid].sfpm = Safety.pmPlan(c); hotels[hid].sfit = sfm.items; hotels[hid].sfask = sfm.asks; }
+        // جدول الزيارات الدورية وحالة المعدات (المصاعد والسلامة)
+        if (c.type === 'el' || c.type === 'sf') { hotels[hid].plans = Plans.list(hid, c.type).filter(function (p) { return p.con === s.id; }); hotels[hid].ust = Stops.open(hid).filter(function (x) { return x.k === c.type; }); }
       }
     });
   });
@@ -427,7 +430,7 @@ function apiConAct(token, action, woId, d) { BOOT_LITE_ = true;
   if (s.web) {
     // قائد فريق المصاعد يرفع الصيانة الدورية من مكتبه (قرار صاحب المشروع 3 ديسمبر)
     var leadPm = action === 'new' && d.outcome === 'pm' && !!s.lead && (Db.get('Contractors', s.id) || {}).type === 'el';
-    if (!leadPm && action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod' && action !== 'sfcfg') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
+    if (!leadPm && action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod' && action !== 'sfcfg' && action !== 'plan') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
   }
   // حفظ الملفات في Drive قبل القفل
   d.photos = savePhotos_(d.photos, woId || 'NEW');
@@ -451,6 +454,22 @@ function apiConAct(token, action, woId, d) { BOOT_LITE_ = true;
       if (!conS || conS.type !== 'sf' || !Orders.activeContract(hidS, 'sf', s.id)) throw new Error('لا يوجد عقد سلامة ساري لك في هذا الفندق.');
       var rS = Safety.answer(hidS, d.ans || {}, (d.by ? String(d.by).trim() + ' · ' : '') + conS.name);
       return { result: { msg: 'سُجّل التأكيد (' + rS.n + ' بنود)، وتصل للمهندس' } };
+    }
+    if (action === 'plan') {
+      // جدول الزيارات الدورية: المتعهد (القائد أو رقم الشركة) يرفع موعد زيارته
+      var conL = Db.get('Contractors', s.id) || {}, hidL = s.web ? d.hotel_id : s.hotel_id;
+      Plans.save(hidL, conL.type, d, (s.lead_name ? s.lead_name + ' · ' : '') + (conL.name || ''), s.id);
+      return { result: { msg: d.cancel ? 'أُلغي الموعد' : 'سُجّل موعد الزيارة، ويظهر للمهندس ومدير الفندق' } };
+    }
+    if (action === 'pmstop') {
+      // المتعهد يبدأ الصيانة الدورية من الفندق: المصاعد المختارة (أو أنظمة السلامة) «تحت الصيانة الدورية» حتى يُرسل تقريرها
+      if (s.web) throw new Error('بدء الصيانة الدورية من باركود أعوان في الفندق.');
+      var conP = Db.get('Contractors', s.id) || {}, kP = conP.type;
+      if ((kP !== 'el' && kP !== 'sf') || !Orders.activeContract(s.hotel_id, kP, s.id)) throw new Error('لا يوجد عقد مصاعد أو سلامة ساري لك في هذا الفندق.');
+      var uP = (d.units || []).map(String);
+      if (kP === 'sf') uP = Db.all('SafetyUnits', function (u) { return u.hotel_id === s.hotel_id && String(u.active).toUpperCase() !== 'FALSE' && uP.indexOf(u.sys) !== -1; }).map(function (u) { return String(u.name); });
+      var nP = Stops.stop(s.hotel_id, kP, uP, 'pm', 'صيانة دورية', d.note || '', '', (s.lead_name || conP.name || 'المتعهد'));
+      return { result: { msg: 'بدأت الصيانة الدورية (' + nP + ')، وتنتهي بإرسال تقريرها' } };
     }
     if (action === 'paccept') { Orders.pjAccept(s, woId, false); return { result: { msg: 'سُجّل استلامك لأمر العمل' } }; }
     if (action === 'pmod') { Orders.pjModReq(s, woId, d.note); return { result: { msg: 'أُرسل طلب التعديل للمهندس' } }; }
@@ -513,7 +532,7 @@ function engBoot_raw(s) {
         if (c) cons[t] = { cid: c.con_id, name: (R.cons[c.con_id] || {}).name || '', resp: Number(c.resp_normal) || null, urgent: Number(c.resp_urgent) || null, prices: pricesOf_(c), services: t === 'ac' ? svcOf_(c) : [], pm: t === 'el' ? (Number(c.pm_per_month) || 0) : 0,
           sev: t === 'sf' ? { cr: Safety.respTarget(c, 'cr'), md: Safety.respTarget(c, 'md'), mn: Safety.respTarget(c, 'mn') } : undefined, sfpm: t === 'sf' ? Safety.pmPlan(c) : undefined };
       });
-      return { id: id, name: h.name, brand: h.brand || 'nawazi', kind: siteKind_(h), floors: floorsOf_(id), elevators: elevatorsOf_(id), sfu: cons.sf ? Safety.units(id) : [], sfx: cons.sf ? { ge2pu: Safety.hotelMeta(id).ge2pu } : undefined, cons: cons };
+      return { id: id, name: h.name, brand: h.brand || 'nawazi', kind: siteKind_(h), floors: floorsOf_(id), elevators: elevatorsOf_(id), sfu: cons.sf ? Safety.units(id) : [], sfx: cons.sf ? { ge2pu: Safety.hotelMeta(id).ge2pu } : undefined, cons: cons, ust: Stops.open(id), plans: Plans.list(id) };
     }),
     orders: orders,
     cons: Object.keys(R.cons).map(function (k) { var c = R.cons[k]; return { id: c.con_id, name: c.name, type: c.type }; }),
@@ -569,6 +588,48 @@ function apiEngAct(token, woId, action, d) { BOOT_LITE_ = true;
 }
 
 /** مطابقة جماعية: إغلاق عدة عمليات بتقييم واحد */
+/** حالة المعدة (قرار صاحب المشروع 5 ديسمبر): المهندس ومشرف النظام يوقفان المصعد أو وحدة السلامة (تشغيلياً أو للصيانة الدورية) ويعيدانه للعمل، بسجل */
+function apiEngUnitStop(token, hotelId, kind, units, st, reason, note, until) {
+  var s = Auth.need(token, ['admin', 'engineer']);
+  if (scopeHotels_(s, Orders.refs()).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
+  var me = Db.get('Users', s.id) || {};
+  return act_(function () { var n = Stops.stop(hotelId, kind, units, st, reason, note, until, me.name || s.id); return { n: n }; }, function () { return engBoot_(s); });
+}
+/** لوحة الخدمات الفنية (قرار صاحب المشروع 5 ديسمبر): المرفوع والمغلق في الشهر لكل فندق وخدمة (العدد فقط، يُقرأ عند فتح اللوحة) */
+function apiOpsMonth(token, month) {
+  var s = Auth.need(token, STAFF_ROLES), my = scopeHotels_(s, Orders.refs());
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('اختر الشهر.');
+  var a = new Date(month + '-01T00:00:00+03:00').getTime(), nx = new Date(a + 32 * 864e5), b = new Date(Utilities.formatDate(nx, 'Asia/Riyadh', 'yyyy-MM') + '-01T00:00:00+03:00').getTime();
+  var pick = function (o) { return my.indexOf(o.hotel_id) !== -1 && ['ac', 'el', 'sf'].indexOf(o.type) !== -1 && o.kind !== 'periodic' && o.kind !== 'report'; };
+  var L = Db.all('WorkOrders', pick); if (a < Date.now() - 60 * 864e5) L = L.concat(Db.all('WorkOrdersArchive', pick));
+  var R = {}, k = function (o) { var x = o.hotel_id + '|' + o.type; return R[x] = R[x] || { h: o.hotel_id, t: o.type, r: 0, c: 0, x: 0 }; };
+  L.forEach(function (o) {
+    var c = Orders.ms(o.created_at), z = Orders.ms(o.closed_at);
+    if (c >= a && c < b) { if (o.decision === 'stop') k(o).x++; else k(o).r++; }
+    if (o.status === 'closed' && z >= a && z < b) k(o).c++;
+  });
+  return { month: month, rows: Object.keys(R).map(function (x) { return R[x]; }) };
+}
+
+/** جدول الزيارات الدورية: المهندس ومشرف النظام يضيفان ويعدّلان ويلغيان */
+function apiEngPlan(token, hotelId, type, d) {
+  var s = Auth.need(token, ['admin', 'engineer']);
+  if (scopeHotels_(s, Orders.refs()).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
+  var me = Db.get('Users', s.id) || {};
+  return act_(function () { return { id: Plans.save(hotelId, type, d || {}, (me.name || s.id) + ' · مهندس الصيانة', '') }; }, function () { return engBoot_(s); });
+}
+function apiEngUnitRun(token, hotelId, kind, unit, note) {
+  var s = Auth.need(token, ['admin', 'engineer']);
+  if (scopeHotels_(s, Orders.refs()).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
+  var me = Db.get('Users', s.id) || {};
+  return act_(function () {
+    var ids = Db.all('WorkOrders', function (o) { return o.hotel_id === hotelId && o.type === kind && o.down_from && !o.down_to; }).map(function (o) { return o.wo_id; });
+    var n = Stops.run(hotelId, kind, String(unit), note, me.name || s.id);
+    if (ids.length) Kpi.touch(ids);
+    return { n: n };
+  }, function () { return engBoot_(s); });
+}
+
 function apiEngBulkClose(token, ids, sat) {
   var s = Auth.need(token, ['admin', 'engineer']);
   return act_(function () {
@@ -635,10 +696,11 @@ function apiEngProject(token, d) {
 }
 
 function apiEngCreate(token, d) {
-  var s = Auth.need(token, ['admin', 'engineer']);
+  var s = Auth.need(token, ['admin', 'engineer', 'gm', 'om', 'duty']);
   d.photos = savePhotos_(d.photos, 'ENG');
   return act_(function () {
     if (d.type === 'ac') d.equip = acPick_(d.hotel_id, d);
+    Stops.guard(d.hotel_id, d.type, d.equip);
     if (d.type === 'ac' || d.type === 'el' || d.type === 'sf') {
       var dup = Orders.dupOpen(d.hotel_id, d.type, d.floor_id, d.room, d.equip, d.sys);
       if (dup) { var me = Db.get('Users', s.id) || {}; var dr = Orders.addToDup(dup, me.name || s.id, d.symptom, d.description, d.trapped === 'yes', d.photos || [], d.sev, d.equip); Kpi.touch([dup.wo_id]); Tg.refresh([dup.wo_id]); if (dr.dup.sev === 'cr') Tg.post(dup.wo_id); return { id: dup.wo_id, dup: dr.dup }; }
@@ -2053,7 +2115,7 @@ function apiPestFlagCancelMany(token, hotelId, zones, kind) { return sup_(token,
 function apiPcCA(token, logId, d) { return sup_(token, ['supmgr', 'admin'], function (s) { Ops.pcCA(s, logId, d || {}); }); }
 function apiSupCAVerify(token, caId, action, note) { return sup_(token, ['supmgr', 'admin'], function (s) { Quality.verify(s, caId, action, note); }); }
 function apiPestFlagCancel(token, flagId) { return sup_(token, null, function (s) { Ops.cancelFlag(s, flagId); }); }
-function apiPestSchedule(token, hotelId, rows, from) { return sup_(token, ['supmgr', 'admin'], function (s) { Ops.saveSchedule(s, hotelId, rows, from); }); }
+function apiPestSchedule(token, hotelId, rows, from) { return sup_(token, ['supmgr', 'admin', 'gm'], function (s) { Ops.saveSchedule(s, hotelId, rows, from); }); }
 function apiPestZoneType(token, hotelId, zoneIds, ftype) { return sup_(token, ['supmgr'], function (s) { Ops.setZoneType(s, hotelId, zoneIds, ftype); }); }
 function apiSupAddZone(token, hotelId, floorId, name, ftype) {
   return sup_(token, ['supmgr'], function (s) {

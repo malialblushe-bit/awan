@@ -179,13 +179,36 @@ var WT={st:{},pin:'',
 
 // تبويب «الخدمات المساندة» للفريق: المياه، والنفايات والمكافحة (اطلاع؛ ورفض زيارات النفايات لمشرف النظام)
 var SVC={roles:['admin','gm','om','duty','fo','management'],
- subs:function(){var r=[];if(W.b.water)r.push(['wt','المياه']);if(SVC.roles.indexOf(W.b.me.role)!==-1&&!isLD()){r.push(['wa','النفايات']);r.push(['pc','المكافحة'])}return r},
+ subs:function(){var r=[];if(W.b.water)r.push(['wt','المياه']);if(SVC.roles.indexOf(W.b.me.role)!==-1&&!isLD()){r.push(['wa','النفايات']);r.push(['pc','المكافحة'])}if(r.length>1)r.unshift(['dash','اللوحة']);return r},
  view:function(){var subs=SVC.subs();if(!subs.some(function(x){return x[0]===SVC.sub}))SVC.sub=subs[0][0];
-  var h='<div class="stack"><div class="subnav" role="tablist">'+subs.map(function(x){return '<button role="tab" class="'+(SVC.sub===x[0]?'on':'')+'" data-k="'+x[0]+'" onclick="SVC.go(this.dataset.k)">'+x[1]+'</button>'}).join('')+'</div>';
+  var h='<div class="stack"><div class="subnav" role="tablist">'+subs.map(function(x){return '<button role="tab" class="'+(SVC.sub===x[0]?'on':'')+'" data-k="'+x[0]+'" onclick="SVC.go(this.dataset.k)">'+T(x[1])+'</button>'}).join('')+'</div>';
   if(SVC.sub==='wt')return h+WT.view()+'</div>';
+  if(SVC.sub==='dash'){if(subs.some(function(x){return x[0]==='pc'})&&(!SV.b||!SV.ro))SVC.load();return h+SVC.dash()+'</div>'}
   if(!SV.b||!SV.ro){SVC.load();return h+'<div class="card muted" style="text-align:center">…</div></div>'}
   return h+(SVC.sub==='wa'?SV.wasteView():SV.pestView())+'</div>'+(SV.modal?SV.modal():'')},
  go:function(k){SVC.sub=k;SV.modal=null;SV.rj=null;render()},
+ /** لوحة خدمات المرافق (قرار صاحب المشروع 5 ديسمبر): بنمط لوحة الخدمات الفنية — ما ينتظرك، ثم بطاقة لكل خدمة بإجمالي الشهر */
+ dash:function(){var b=W.b,hf=W.hf,WA=b.water,m=new Date(Date.now()+108e5).toISOString().slice(0,7),pm=W.monShift(m,-1),x='',fmt=function(n){return (Math.round(n*10)/10).toLocaleString('en')};
+  var all=(b.hotels||[]),hs=all.filter(function(h){return !hf||h.id===hf});
+  if(all.length>1)x+='<div class="hfbar"><span class="small muted">'+T('الفندق')+'</span><div class="seg" role="group">'+[{id:'',name:T('كل الفنادق')}].concat(all).map(function(k){return '<button class="'+((hf||'')===k.id?'on':'')+'" data-v="'+esc(k.id)+'" onclick="W.setHf(this.dataset.v)"><span data-nt="1">'+esc(k.name)+'</span></button>'}).join('')+'</div></div>';
+  if(WA){var pend=WA.loads.filter(function(l){return l.status==='pending'&&(!hf||l.hotel_id===hf)}),dup=pend.filter(function(l){return l.dup}).length;
+   if(WA.canMatch&&pend.length){var old=Math.min.apply(null,pend.map(function(l){return l.at}));x+='<div class="alert a-sand" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><span><b>'+T('عليك الآن')+':</b> '+F('{0} رحلة مياه بانتظار مطابقتك',pend.length)+' · '+F('أقدمها {0}',ago(old))+'</span><button class="btn btn-p sm" onclick="SVC.go(\'wt\')">'+T('طابق الآن')+'</button></div>'}}
+  x+='<div class="kst-g" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">';
+  if(WA){var sm=function(mm){var a=[0,0,0,0];Object.keys(WA.ser||{}).forEach(function(k){if(hf&&k!==hf)return;var v=(WA.ser[k].m||{})[mm];if(v)for(var i=0;i<4;i++)a[i]+=v[i]});return a},c=sm(m),p=sm(pm),t=c[0]+c[2],tp=p[0]+p[2],d=tp?Math.round((t-tp)/tp*100):null;
+   x+=SVC.card('💧',T('المياه'),fmt(t)+' '+T('طن'),F('{0} رحلة هذا الشهر',c[1]+c[3])+(d!=null?' · '+(d>=0?'↑ ':'↓ ')+Math.abs(d)+'% '+T('عن الشهر السابق'):''),[[T('معتمدة'),c[1]],[T('بانتظار المطابقة'),pend.length,pend.length?'g':''],[T('مكرر محتمل'),dup,dup?'r':'']],'wt')}
+  var sb=SV.b&&SV.ro?SV.b:null;
+  if(SVC.subs().some(function(z){return z[0]==='wa'})){if(!sb)x+=SVC.card('🗑',T('النفايات'),'…','',[],'wa');else{
+   var sh=sb.hotels.filter(function(h){return !hf||h.id===hf}),ids=sh.map(function(h){return h.id}),pw=sh.reduce(function(a,h){return a+((h.wa&&h.wa.perWeek)||0)},0);
+   var d0=new Date(Date.now()+108e5),wk=Date.now()-((d0.getUTCDay())*864e5)-((d0.getUTCHours()*60+d0.getUTCMinutes())*6e4),m0=new Date(m+'-01T00:00:00+03:00').getTime();
+   var V=sb.waste.filter(function(v){return ids.indexOf(v.hotel_id)!==-1&&v.status!=='rejected'}),VW=V.filter(function(v){return v.at>=wk&&v.removed==='نعم'}),VM=V.filter(function(v){return v.at>=m0}),rem=VM.filter(function(v){return v.removed==='نعم'});
+   var avg=VM.length?Math.round(VM.reduce(function(a,v){return a+(v.rating||0)},0)/VM.length*10)/10:null,nw=rem.filter(function(v){return v.washed!=='نعم'}).length;
+   x+=SVC.card('🗑',T('النفايات'),VW.length+(pw?' '+T('من')+' '+pw:''),T('رفعات هذا الأسبوع مقابل العقد'),[[T('رفعات الشهر'),rem.length],[T('متوسط النظافة'),avg==null?'—':avg+' '+T('من')+' 5'],[T('بلا غسل بعد الترحيل'),nw,nw?'r':'']],'wa')}}
+  if(SVC.subs().some(function(z){return z[0]==='pc'})){if(!sb)x+=SVC.card('🐜',T('المكافحة'),'…','',[],'pc');else{
+   var q={n:0,ok:0},inf=0,due=0,tl=0,tn=0;sb.hotels.forEach(function(h){if(hf&&h.id!==hf)return;var st=sb.pest.hotels[h.id];if(!st)return;var c=Z.counts(st);inf+=c.inf;due+=c.due;
+    st.floors.forEach(function(fl){fl.zones.forEach(function(z){if(!z.quota)return;q.n++;if(z.monthN>=z.quota)q.ok++})});(st.trapLog||[]).forEach(function(t){var s=Z.tlStat(t);if(s.on){tn++;if(s.late)tl++}})});
+   x+=SVC.card('🐜',T('المكافحة'),q.n?Math.round(q.ok/q.n*100)+'%':'—',q.n?F('غرف النزلاء المكتملة هذا الشهر ({0} من {1})',q.ok,q.n):T('غرف النزلاء هذا الشهر'),[[T('بلاغات إصابة مفتوحة'),inf,inf?'r':''],[T('مرافق حان رشها'),due,due?'g':''],[T('مصائد متأخرة الفحص'),tl+' '+T('من')+' '+tn,tl?'r':'']],'pc')}}
+  return x+'</div>'},
+ card:function(ic,t,v,sub,rows,go){return '<button class="kc svc-c" onclick="SVC.go(\''+go+'\')"><span style="display:flex;justify-content:space-between;width:100%"><b style="font-size:15px;color:var(--navy)">'+t+'</b><i aria-hidden="true" style="font-style:normal">'+ic+'</i></span><b>'+v+'</b><small>'+sub+'</small>'+rows.map(function(r){return '<span class="bs-r" style="width:100%"><span>'+r[0]+'</span><b class="'+(r[2]==='r'?'r':'')+'" style="font-size:13px;'+(r[2]==='g'?'color:var(--goldD)':'')+'">'+r[1]+'</b></span>'}).join('')+'</button>'},
  load:function(){if(SVC.busy)return;SVC.busy=true;call('apiSvcBoot',S.tok).then(function(b){SVC.busy=false;SV.b=b;SV.ro=true;render()}).catch(function(){SVC.busy=false})}};
 (function(){var wr=W.render;W.render=function(){wr();if(!S.tok||!W.b||W.must||!SVC.subs().length)return;
   if(W.tab==='svc'){var wrap=document.querySelector('#app .wrap');if(wrap){wrap.innerHTML=SVC.view();tr(wrap)}}

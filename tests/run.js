@@ -181,7 +181,7 @@ function t(name, fn) {
   try { fn(); pass++; console.log('  ✓ ' + name); }
   catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + e.message); }
 }
-function eq(a, b, msg) { if (a !== b) throw new Error((msg || '') + ` expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`); }
+function eq(a, b, msg) { if (a !== b) throw new Error((msg || "") + ` expected ${JSON.stringify(b)} got ${JSON.stringify(a)} @` + (new Error().stack.split("\n")[2] || "").trim()); }
 
 console.log('أعوان — الفحص');
 
@@ -778,7 +778,12 @@ t('مدير الفندق: يطّلع على عمليات فندقه وأدائه
   eq(run(`apiKpiBoot('${tok}')`).rows.every(r => r.hotel === HID), true);
   const any = b.orders[0].id;
   throws(`apiEngAct('${tok}', '${any}', 'close', { sat: 'good' })`, 'صلاحية');
-  throws(`apiEngCreate('${tok}', { hotel_id: '${HID}', type: 'ac', symptom: 'x' })`, 'صلاحية');
+  // مدير الفندق يرفع طلب صيانة من صفحته (قرار 5 ديسمبر): كطلب الباركود بلا أولوية
+  throws(`apiEngCreate('${tok}', { hotel_id: '${HID}', type: 'ac', symptom: 'x' })`, 'الدور');
+  { const fl0 = run(`Db.all('Floors', f => f.hotel_id === '${HID}')[0].floor_id`);
+    const gid = run(`apiEngCreate('${tok}', { hotel_id: '${HID}', type: 'ac', floor_id: '${fl0}', room: 'GM-TEST-77', symptom: 'لا يبرد', priority: 'urgent' })`).id;
+    const go = run(`Db.get('WorkOrders', '${gid}')`); eq(go.source, 'requester'); eq(go.priority, 'normal');
+    run(`Orders.engAct({ id: 'x', role: 'admin' }, '${gid}', 'stop', { note: 'طلب تجريبي' })`); }
   throws(`apiNote('${tok}', { wo_id: '${any}', text: '' })`, 'اكتب');
   run(`apiNote('${tok}', { wo_id: '${any}', text: 'النزيل في الغرفة يشتكي، الرجاء الإسراع' })`);
   run(`apiNote('${tok}', { hotel_id: '${HID}', service: 'wa', text: 'رائحة عند منطقة النفايات' })`);
@@ -1608,6 +1613,52 @@ t('سجل البطء: كل دالة api ملفوفة بالقياس، والعم
   const log = JSON.parse(run(`PropertiesService.getScriptProperties().getProperty('PERF_LOG')`));
   const x = log[log.length - 1]; eq(x.fn, 'apiEngBoot'); if (typeof x.reads !== 'number' || typeof x.wait !== 'number') throw new Error('fields');
   eq(run(`apiAdmLaunchInventory('${adminTok}')`).perf[0].fn, 'apiEngBoot');
+});
+
+t('حالة المعدة وجدول الزيارات (5 ديسمبر): إيقاف تشغيلي يمنع البلاغ، والإعادة للعمل تغلق عدّاد التوقف، والإغلاق يغلقه، والمواعيد من المهندس والمتعهد', () => {
+  const E2 = 'مصعد الخدمة', day = (n) => new Date(Date.now() + 3 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  throws(`apiEngUnitStop('${engTok}', '${HID}', 'el', ['${E2}'], 'op', '', '', '')`, 'سبب');
+  throws(`apiEngUnitStop('${engTok}', '${HID}', 'el', ['مصعد غريب'], 'op', 'مناسبة أو فعالية', '', '')`, 'غير موجود');
+  run(`apiEngUnitStop('${engTok}', '${HID}', 'el', ['${E2}'], 'op', 'مناسبة أو فعالية', 'حفل', '${day(2)}')`);
+  const hb = run(`apiEngBoot('${engTok}')`).hotels.find(h => h.id === HID);
+  eq(hb.ust.some(x => x.u === E2 && x.st === 'op'), true);
+  eq(run(`apiReqBoot('WARIF2')`).ust.some(x => x.u === E2), true);
+  throws(`apiReqSubmit('WARIF2', { type: 'el', equip: '${E2}', symptom: 'الباب لا يُغلق', name: 'سالم' })`, 'موقوف تشغيلياً');
+  throws(`apiEngCreate('${engTok}', { hotel_id: '${HID}', type: 'el', equip: '${E2}', symptom: 'الباب لا يُغلق' })`, 'لا يُقبل بلاغ');
+  throws(`apiEngUnitRun('${engTok}', '${HID}', 'el', '${E2}', '')`, 'ملاحظة');
+  run(`apiEngUnitRun('${engTok}', '${HID}', 'el', '${E2}', 'انتهى الحفل')`);
+  eq(run(`Db.all('UnitStops', r => r.unit === '${E2}' && !r.to_at).length`), 0);
+  throws(`apiEngUnitRun('${engTok}', '${HID}', 'el', '${E2}', 'x')`, 'يعمل أصلاً');
+  run(`Db.all('WorkOrders', o => o.type === 'el' && String(o.equip).split('، ').indexOf('${E2}') !== -1 && Orders.OPEN.indexOf(o.status) !== -1).forEach(o => Orders.engAct({ id: 'x', role: 'admin' }, o.wo_id, 'stop', { note: 'تنظيف الفحص' }))`);
+  // متوقف لعطل ولم يُغلقه المتعهد: المهندس يعيده للعمل فيُغلق عدّاد التوقف ويبقى الطلب مفتوحاً
+  const id1 = run(`apiEngCreate('${engTok}', { hotel_id: '${HID}', type: 'el', equip: '${E2}', symptom: 'متوقف' })`).id;
+  eq(!!run(`Db.get('WorkOrders', '${id1}').down_from`), true);
+  run(`apiEngUnitRun('${engTok}', '${HID}', 'el', '${E2}', 'عاد فعلياً بعد زيارة الفني')`);
+  const o1 = run(`Db.get('WorkOrders', '${id1}')`); eq(!!o1.down_to, true); eq(o1.status === 'closed', false);
+  eq(run(`Db.all('WOLog', l => l.wo_id === '${id1}' && l.action === 'run').length`), 1);
+  run(`apiEngAct('${engTok}', '${id1}', 'stop', { note: 'تجربة' })`);
+  // الإيقاف أو الإغلاق يغلق عدّاد التوقف المفتوح
+  const id2 = run(`apiEngCreate('${engTok}', { hotel_id: '${HID}', type: 'el', equip: '${E2}', symptom: 'متوقف' })`).id;
+  run(`apiEngAct('${engTok}', '${id2}', 'stop', { note: 'تجربة' })`);
+  eq(!!run(`Db.get('WorkOrders', '${id2}').down_to`), true);
+  // تحت الصيانة الدورية: من المتعهد، وينتهي بتقريرها
+  const ct = run(`apiConLogin('WARIF2', '${elPin}')`).token;
+  run(`apiConAct('${ct}', 'pmstop', null, { units: ['${E2}'] })`);
+  throws(`apiReqSubmit('WARIF2', { type: 'el', equip: '${E2}', symptom: 'الباب لا يُغلق', name: 'سالم' })`, 'تحت الصيانة الدورية');
+  run(`Stops.pmDone('${HID}', 'el', ['${E2}'], 'شركة المصاعد')`);
+  eq(run(`Db.all('UnitStops', r => r.unit === '${E2}' && !r.to_at).length`), 0);
+  // جدول الزيارات: المهندس والمتعهد
+  throws(`apiEngPlan('${engTok}', '${HID}', 'el', { day: '${day(-2)}' })`, 'اليوم أو بعده');
+  run(`apiEngPlan('${engTok}', '${HID}', 'el', { day: '${day(5)}', time: 'صباحاً', units: ['${E2}'] })`);
+  run(`apiConAct('${ct}', 'plan', null, { day: '${day(9)}', units: [] })`);
+  const pl = run(`apiEngBoot('${engTok}')`).hotels.find(h => h.id === HID).plans.filter(p => p.type === 'el');
+  eq(pl.length >= 2, true); eq(pl[0].day <= pl[1].day, true);
+  run(`apiEngPlan('${engTok}', '${HID}', 'el', { id: '${pl[0].id}', cancel: 1 })`);
+  eq(run(`apiEngBoot('${engTok}')`).hotels.find(h => h.id === HID).plans.some(p => p.id === '${pl[0].id}'.replace('${pl[0].id}', pl[0].id)), false);
+  eq(run(`apiConLogin('WARIF2', '${elPin}')`).boot.hotels.find(h => h.id === HID).plans.length >= 1, true);
+  // لوحة الخدمات الفنية: المرفوع والمغلق في الشهر
+  const om = run(`apiOpsMonth('${engTok}', '${day(0).slice(0, 7)}')`);
+  eq(Array.isArray(om.rows), true); eq(om.rows.some(r => r.t === 'el'), true);
 });
 
 t('الذاكرة المؤقتة: مفتاح ثابت لكل جدول والإصدار في القيمة، فلا تتراكم نسخ قديمة ولا تُقرأ نسخة بإصدار سابق', () => {

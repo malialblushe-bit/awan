@@ -263,6 +263,8 @@ var Orders = (function () {
       report.units = pm.units; report.grid = pm.grid; report.working = pm.working;
       if (pm.items) { report.items = {}; pm.units.forEach(function (u) { report.items[u] = (pm.items[u] || []).map(function (x) { return x.t; }); }); }
       if (pm.pparts) report.pparts = pm.pparts;
+      // تنتهي «تحت الصيانة الدورية» للمعدات التي شملها التقرير (السلامة: وحدات الأنظمة المفحوصة)
+      Stops.pmDone(o.hotel_id, o.type, o.type === 'sf' ? Db.all('SafetyUnits', function (u) { return u.hotel_id === o.hotel_id && pm.units.indexOf(u.sys) !== -1; }).map(function (u) { return String(u.name); }) : pm.units, s.lead_name || (Db.get('Contractors', o.con_id) || {}).name || 'المتعهد');
       report.techs = d.techs || ''; report.replaced = d.replaced || ''; report.adjust = d.adjust || ''; report.toreplace = d.toreplace || ''; report.others = d.others || '';
     }
     var hist = parse_(o.report, null);
@@ -594,6 +596,8 @@ var Orders = (function () {
     } else throw new Error('إجراء غير معروف.');
 
     patch.status = to;
+    // الإغلاق أو الإيقاف يغلق عدّاد توقف المعدة إن لم يُجب المتعهد «يعمل الآن؟ نعم» (5 ديسمبر: كانت ساعات التوقف تستمر حتى اليوم)
+    if ((to === 'closed' || to === 'rejected') && o.down_from && !o.down_to && !patch.down_to) patch.down_to = t;
     Db.update('WorkOrders', woId, patch);
     log_(woId, me ? me.name : s.id, action, o.status, to, note);
     return to;
@@ -787,8 +791,9 @@ var Orders = (function () {
     if (d.type === 'sf' && !Safety.isSys(d.sys)) throw new Error('اختر النظام.');
     if (d.type === 'sf' && !Safety.SEV[d.sev]) throw new Error('حدّد الوضع: حرج أو متوسط أو بسيط.');
     var r = create({
-      hotel_id: d.hotel_id, type: d.type, kind: 'corrective', source: 'engineer', floor_id: d.floor_id, room: d.room,
-      equip: d.equip, symptom: String(d.symptom).trim(), description: d.description, priority: d.priority, trapped: d.trapped === 'yes',
+      // مدير الفندق ومدير التشغيل والمناوب (قرار صاحب المشروع 5 ديسمبر): طلبهم كطلب الباركود، بلا أولوية
+      hotel_id: d.hotel_id, type: d.type, kind: 'corrective', source: (s.role === 'admin' || s.role === 'engineer') ? 'engineer' : 'requester', floor_id: d.floor_id, room: d.room,
+      equip: d.equip, symptom: String(d.symptom).trim(), description: d.description, priority: (s.role === 'admin' || s.role === 'engineer') ? d.priority : 'normal', trapped: d.trapped === 'yes',
       sys: d.sys, sev: d.sev, photos: d.photos || [], requester: me ? me.name : ''
     }, me ? me.name : s.id);
     return r.order.wo_id;   // بلا عقد ساري: يبقى بلا متعهد ويسنده المهندس يدوياً
@@ -880,6 +885,6 @@ var Orders = (function () {
   return {
     OPEN: OPEN, ms: ms, csv: csv, truthy: truthy, hotelByCode: hotelByCode, activeContract: activeContract,
     create: create, arrive: arrive, leave: leave, visitToday: visitToday, conSubmit: conSubmit, conNew: conNew, techReport: techReport, rescue: rescue,
-    engAct: engAct, engCreate: engCreate, dupOpen: dupOpen, addToDup: addToDup, projCreate: projCreate, pjAccept: pjAccept, pjModReq: pjModReq, projEdit: projEdit, userTitle: userTitle_, refs: refs, contractOf: contractOf_, view: view, normRoom: normRoom
+    engAct: engAct, engCreate: engCreate, dupOpen: dupOpen, addToDup: addToDup, projCreate: projCreate, pjAccept: pjAccept, pjModReq: pjModReq, projEdit: projEdit, userTitle: userTitle_, refs: refs, contractOf: contractOf_, view: view, normRoom: normRoom, logAct: log_
   };
 })();

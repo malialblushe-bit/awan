@@ -279,7 +279,7 @@ SFX.aSave=function(copy){var u=SFX.aDraft(),nm=($('#sfn')||{}).value||u.name;u.n
 SFX.grpLbl=function(h,g){var m=/^eg-f-(.+)$/.exec(g);if(m){var f=(h.floors||[]).filter(function(x){return x.id===m[1]})[0];return F('{0}: لا درج متاح',f?(f.label||f.name):'')}
  return T({'eg-exit':'كل المخارج النهائية متعطلة','pu-main':'لا مضخة رئيسية متاحة','pu-tank':'لا خزان مياه متاح','ge':'لا مولد متاح'}[g]||'لا بديل متاح')};
 SFX.imp=function(h,O){var U=h.sfu||[],res={},uDn={},uOp={},G={};
- SFX.sysL().forEach(function(s){res[s.k]={red:[],amb:[],open:0}});
+ SFX.sysL().forEach(function(s){res[s.k]={red:[],amb:[],open:0,plan:[]}});
  O.forEach(function(o){var r=res[o.sys];if(!r)return;r.open++;var dn=!!(o.down_from&&!o.down_to),nm=String(o.equip||'').split('، ').filter(String),us=U.filter(function(u){return u.sys===o.sys&&nm.indexOf(u.name)!==-1});
   if(!dn)return;if(!us.length){r.red.push({o:o,t:T('النظام متوقف')});return}
   us.forEach(function(u){uDn[u.id]=o})});
@@ -291,17 +291,22 @@ SFX.imp=function(h,O){var U=h.sfu||[],res={},uDn={},uOp={},G={};
   else dn.forEach(function(a){res[g.sys].amb.push({o:g.alts[a].o,t:g.alts[a].u.name+' · '+T('البديل يعمل')})})});
  if(res.ge.red.length&&h.sfx&&h.sfx.ge2pu)res.pu.red.push({t:T('المولد يغذي المضخة الوحيدة وهو متعطل')});
  if(res.pu.red.length)res.ff.red.push({t:T('لا ضغط للرشاشات: المضخات متعطلة')});
- Object.keys(res).forEach(function(k){var r=res[k];r.st=r.red.length?'down':(r.amb.length||r.open)?'open':'ok'});
+ // الموقوف مخططاً (تشغيلياً أو للصيانة الدورية، قرار صاحب المشروع 5 ديسمبر): ظاهر ولا يُحسب عطلاً
+ var SU={};(h.ust||[]).forEach(function(x){if(x.k==='sf')SU[x.u]=x});U.forEach(function(u){if(SU[u.name]&&!uDn[u.id]&&res[u.sys])res[u.sys].plan.push({u:u,x:SU[u.name]})});
+ Object.keys(res).forEach(function(k){var r=res[k];r.st=r.red.length?'down':(r.amb.length||r.open)?'open':r.plan.length?'plan':'ok'});
  return res};
 SFX.isRed=function(o){var h=((W.b&&W.b.hotels)||[]).filter(function(x){return x.id===o.hotel_id})[0];if(!h)return SFX.tier(o)===1;
  var O=(W.b.orders||[]).filter(function(x){return x.hotel_id===h.id&&x.type==='sf'&&['closed','rejected'].indexOf(x.status)===-1&&x.kind!=='periodic'});
  var r=SFX.imp(h,O)[o.sys];return !!r&&r.red.some(function(x){return x.o&&x.o.id===o.id})};
 SFX.bld=function(h){var O=((W.b&&W.b.orders)||[]).filter(function(o){return o.hotel_id===h.id&&o.type==='sf'&&['closed','rejected'].indexOf(o.status)===-1&&o.kind!=='periodic'});
  if(!((h.cons||{}).sf)&&!O.length&&!(h.sfu||[]).length)return '';
- var I=SFX.imp(h,O),cards=SFX.sysL().map(function(s){var r=I[s.k],lbl=r.st==='down'?(r.red.every(function(z){return z.p})?T('متعطل جزئياً'):T('متعطل')):r.st==='open'?(r.amb.length?T('يُضعف'):F('{0} بلاغ مفتوح',r.open)):T('سليم');
+ var I=SFX.imp(h,O),cards=SFX.sysL().map(function(s){var r=I[s.k],lbl=r.st==='down'?(r.red.every(function(z){return z.p})?T('متعطل جزئياً'):T('متعطل')):r.st==='open'?(r.amb.length?T('يُضعف'):F('{0} بلاغ مفتوح',r.open)):r.st==='plan'?F('{0} موقوف مخططاً',r.plan.length):T('سليم');
   return '<button class="sfb '+r.st+(SFX.bx===s.k?' on':'')+'" aria-pressed="'+(SFX.bx===s.k)+'" onclick="SFX.bx=SFX.bx===\''+s.k+'\'?\'\':\''+s.k+'\';render()"><i aria-hidden="true">'+SFX.ICO[s.k]+'</i><b>'+esc(T(s.ar))+'</b><span>'+lbl+'</span></button>'}).join('');
- var x='<h3 class="bld-h">'+T('السلامة')+'</h3><div class="sfbld">'+cards+'</div>';
- if(SFX.bx){var r=I[SFX.bx],L=O.filter(function(o){return o.sys===SFX.bx}),rs=r.red.map(function(z){return '<p class="sfwhy dn">🔴 '+esc(z.t)+(z.o&&z.o.down_from?' · '+F('منذ {0}',dur(mins(z.o.down_from,Date.now()))):'')+'</p>'}).join('')+r.amb.filter(function(z){return z.t}).map(function(z){return '<p class="sfwhy">🟡 '+esc(z.t)+'</p>'}).join('');
+ var ks=Object.keys(I),okN=ks.filter(function(k){return I[k].st==='ok'}).length,dnN=ks.filter(function(k){return I[k].st==='down'}).length,plN=0;ks.forEach(function(k){plN+=I[k].plan.length});
+ var x='<h3 class="bld-h">'+T('السلامة')+'</h3>'+BLD.sec('<div class="sfbld">'+cards+'</div>',BLD.side([[T('أنظمة سليمة'),okN+' '+T('من')+' '+ks.length,1],[T('خارج الخدمة'),dnN,0,dnN?'r':''],[T('بلاغات مفتوحة'),O.length],[T('وحدات موقوفة مخططاً'),plN],[T('الفحص الدوري القادم'),BLD.next(h,'sf')]]));
+ if(SFX.bx){var r=I[SFX.bx],L=O.filter(function(o){return o.sys===SFX.bx}),rs=r.red.map(function(z){return '<p class="sfwhy dn">🔴 '+esc(z.t)+(z.o&&z.o.down_from?' · '+F('منذ {0}',dur(mins(z.o.down_from,Date.now()))):'')+'</p>'}).join('')+r.amb.filter(function(z){return z.t}).map(function(z){return '<p class="sfwhy">🟡 '+esc(z.t)+'</p>'}).join('')
+   +r.plan.map(function(z){return '<button class="opt" style="text-align:start" data-n="'+esc(z.u.name)+'" onclick="BLD.sfCard(\''+SFX.bx+'\',this.dataset.n)"><b>⏸ <span data-nt="1">'+esc(z.u.name)+'</span></b><span>'+T(z.x.st==='pm'?'تحت الصيانة الدورية':'موقوف تشغيلياً')+(z.x.reason&&z.x.st==='op'?' · '+esc(z.x.reason):'')+' · '+F('منذ {0}',dmy(z.x.from))+'</span></button>'}).join('')
+   +(BLD.eng()?'<button class="btn btn-o sm" style="align-self:flex-start" onclick="BLD.sfCard(\''+SFX.bx+'\')">'+T('إيقاف وحدة أو إعادتها')+'</button>':'');
   x+='<div class="card stack" style="gap:6px">'+rs+(L.length?L.map(function(o){return '<button class="opt" style="text-align:start" onclick="BLD.go(\''+o.id+'\')"><b>'+SFX.badge(o.sev)+' '+esc(o.title)+'</b><span>'+esc(o.loc)+' · <span dir="ltr">'+esc(o.id)+'</span> · '+STLBL[o.status]+(o.down_from&&!o.down_to?' · '+F('خارج الخدمة منذ {0}',dur(mins(o.down_from,Date.now()))):'')+'</span></button>'}).join(''):(rs?'':'<p class="small muted" style="margin:0">'+T('لا بلاغات مفتوحة على هذا النظام.')+'</p>'))+'</div>'}
  return x};
 
@@ -350,7 +355,7 @@ render();
 .sfb{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 6px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--navy);font:inherit;cursor:pointer}
 .sfb i{font-style:normal;font-size:22px}.sfb b{font-size:14px}.sfb span{font-size:12px;font-weight:600}
 .sfb.ok{background:color-mix(in srgb,var(--st-okT,#2E6B4F) 12%,var(--card))}.sfb.ok span{color:var(--st-okT,#2E6B4F)}
-.sfb.open{background:var(--tan);border-color:var(--gold)}.sfb.open span{color:var(--goldD)}
+.sfb.plan{background:color-mix(in srgb,#3E6E9E 12%,var(--card));border-color:#3E6E9E}.sfb.plan span{color:#3E6E9E}.sfb.open{background:var(--tan);border-color:var(--gold)}.sfb.open span{color:var(--goldD)}
 .sfb.down{background:var(--st-inf,#B4483A);border-color:var(--st-inf,#B4483A);color:#fff}.sfb.down b,.sfb.down span{color:#fff}
 .sfb.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 45%,transparent)}
 .sfhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}

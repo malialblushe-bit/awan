@@ -712,21 +712,24 @@ var BLD={tw:'',f:'all',
  rank:{ok:0,bad:1,rep:2},
  data:function(h){var O=(W.b.orders||[]).filter(function(o){return o.hotel_id===h.id}),n={elOk:0,el:0,bad:0,rep:0,ok:0};
   var pmm=BLD.pmMap(h),pmt=((h.cons||{}).el||{}).pm||0;n.pmDone=0;
+  // حالة المعدة (قرار صاحب المشروع 5 ديسمبر): الموقوف تشغيلياً أو تحت الصيانة الدورية من سجل الإيقاف، والعطل من الطلبات يعلو عليهما
+  var US={};(h.ust||[]).forEach(function(x){if(x.k==='el')US[x.u]=x});n.op=0;n.pmN=0;n.trap=0;n.down=0;
   var els=(h.elevators||[]).map(function(name){var mine=O.filter(function(o){return o.type==='el'&&BLD.elNames(o).indexOf(name)!==-1}),op=mine.filter(BLD.open);
-   var tr=op.filter(function(o){return o.trapped&&!o.rescued})[0],dn=BLD.elDown(mine,name),o=tr||dn||op[0]||null;
-   var st=tr||dn?'rep':op.length?'bad':'ok';n.el++;if(st!=='rep')n.elOk++;
+   var tr=op.filter(function(o){return o.trapped&&!o.rescued})[0],dn=BLD.elDown(mine,name),o=tr||dn||op[0]||null,us=US[name]||null;
+   var st=tr||dn?'rep':us?us.st:op.length?'bad':'ok';n.el++;if(st==='ok'||st==='bad')n.elOk++;if(st==='op')n.op++;if(st==='pm')n.pmN++;if(tr)n.trap++;if(dn&&!tr)n.down++;
    var pn=pmm[name]||0;if(pmt?pn>=pmt:pn>0)n.pmDone++;
-   return {pm:BLD.pmB(pn,pmt),name:name,st:st,o:o,tag:tr?'احتجاز':dn?'متوقف':op.length?'طلب مفتوح':'يعمل',since:tr?tr.created:dn?dn.down_from:o?o.created:null,n:op.length}});
+   return {pm:BLD.pmB(pn,pmt),name:name,st:st,o:o,us:us,open:op,tag:tr?'احتجاز':dn?'متوقف':us?(us.st==='pm'?'صيانة دورية':'موقوف تشغيلياً'):op.length?'طلب مفتوح':'يعمل',since:tr?tr.created:dn?dn.down_from:us?us.from:o?o.created:null,n:op.length}});
   var ac={};O.filter(function(o){return o.type==='ac'&&BLD.open(o)}).forEach(function(o){var k=o.floor_id+'|'+o.room,c=ac[k],st=BLD.isRep(o)?'rep':'bad';if(!c||BLD.rank[st]>BLD.rank[c.st])ac[k]={st:st,o:o,n:(c?c.n:0)+1};else c.n++});
   var fls=(h.floors||[]).map(function(f){var cell=function(name,fac){var c=ac[f.id+'|'+name],st=c?c.st:'ok';n[st]++;return {name:name,fac:fac,st:st,o:c?c.o:null,n:c?c.n:0,tag:!c?'':st==='rep'?BLD.repLbl(c.o):'عطل'}};
    return {f:f,cells:(f.rooms||[]).map(function(r){return cell(r,0)}).concat((f.facilities||[]).map(function(r){return cell(r,1)}))}});
   return {els:els,fls:fls,n:n}},
  // الضغط على الملوّن: بطاقة الطلب في نافذة منبثقة بإجراءاتها دون مغادرة الصفحة · وعلى السليم: طلب جديد للموقع نفسه (لمن يرفع الطلبات)
- can:function(){return ['management','gm','om','duty','fo'].indexOf(W.b.me.role)===-1},
+ can:function(){return W.canReq()},
+ eng:function(){return ['admin','engineer'].indexOf(W.b.me.role)!==-1},
  mo:null,
  go:function(id){BLD.mo=id;W.f={};W.modal=BLD.modal;render()},
  modal:function(){var o=(W.b.orders||[]).filter(function(x){return x.id===BLD.mo})[0];if(!o){W.modal=null;return ''}
-  return '<div class="modal" onclick="if(event.target===this){W.modal=null;render()}"><div role="dialog" aria-modal="true" style="max-width:760px"><div class="row"><h2 style="font-size:18px"><span data-nt="1">'+esc(o.loc||o.equip||'')+'</span> '+(o.rem?'<span class="pill st-decision">'+F('🔔 تذكير ×{0}',o.rem)+'</span>':'')+'</h2><button class="btn btn-o sm" onclick="W.modal=null;render()">'+T('إغلاق')+'</button></div>'+W.detail(o,BLD.can())+'</div></div>'},
+  return '<div class="modal" onclick="if(event.target===this){W.modal=null;render()}"><div role="dialog" aria-modal="true" style="max-width:760px"><div class="row"><h2 style="font-size:18px"><span data-nt="1">'+esc(o.loc||o.equip||'')+'</span> '+(o.rem?'<span class="pill st-decision">'+F('🔔 تذكير ×{0}',o.rem)+'</span>':'')+'</h2><button class="btn btn-o sm" onclick="W.modal=null;render()">'+T('إغلاق')+'</button></div>'+W.detail(o,!W.viewer())+'</div></div>'},
  newReq:function(el){var d=el.dataset,h=BLD.hid(),hotel=BLD.hotels().filter(function(x){return x.id===h})[0];if(!hotel||!BLD.can())return;
   if(d.k==='el')W.f={hotel:h,type:'el',equips:[d.n],equip:d.n};
   else{var f=(hotel.floors||[]).filter(function(x){return x.id===d.f})[0];if(!f)return;W.f={hotel:h,type:'ac',tw:String(f.tower||''),floor:f.id,floorTxt:twLbl(hotel.floors,f),room:d.n}}
@@ -738,7 +741,7 @@ var BLD={tw:'',f:'all',
   if(BLD.can())return '<button type="button" class="'+k+' bnew" title="'+esc(T('رفع طلب لهذا الموقع'))+'" data-k="'+(fid?'ac':'el')+'" data-f="'+esc(fid||'')+'" data-n="'+esc(c.name)+'" onclick="BLD.newReq(this)">'+inner+'</button>';
   return '<span class="'+k+'">'+inner+'</span>'},
  // المصعد (قرار صاحب المشروع 29 نوفمبر: أ مع ج): أيقونة باب بلون الحالة، وفوقه شاشة الردهة «▲ ▼» أو «صيانة» أو «متوقف»
- SCR:{ok:'▲ ▼',bad:'صيانة',rep:'متوقف'},
+ SCR:{ok:'▲ ▼',bad:'صيانة',rep:'متوقف',op:'موقوف',pm:'دورية'},
  /** «منذ»: بالساعات حتى يومين، ثم بالأيام (بلاغ 29 نوفمبر: «منذ 507 س») */
  since:function(t){var h=(Date.now()-t)/36e5;return h<48?ago(t):F('منذ {0} يوماً',Math.floor(h/24))},
  remB:function(o){return o&&o.rem?'<b class="brem" title="'+esc(F('رُفع على هذا الموقع {0} مرة أخرى',o.rem))+'">🔔'+o.rem+'</b>':''},
@@ -747,7 +750,9 @@ var BLD={tw:'',f:'all',
   (W.b.orders||[]).forEach(function(o){if(o.hotel_id!==h.id||o.type!=='el'||o.status==='rejected')return;(o.reports||[]).forEach(function(r){if(!r||r.outcome!=='pm'||!(r.at>=from))return;(r.units&&r.units.length?r.units:BLD.elNames(o)).forEach(function(u){m[u]=(m[u]||0)+1})})});return m},
  pmB:function(n,tgt){if(!tgt&&!n)return '';var ok=tgt?n>=tgt:n>0;return '<span class="epm '+(ok?'ok':'no')+'" title="'+esc(T('الصيانة الدورية هذا الشهر'))+'">'+(ok?'✓':'○')+' '+T('الدورية')+(tgt>1?' '+n+'/'+tgt:'')+'</span>'},
  elB:function(c){var o=c.o,st=c.st,trap=c.tag==='احتجاز',scr=trap?'احتجاز':BLD.SCR[st];
-  var inner='<span class="es">'+T(scr)+'</span><span class="ed"><i></i><i></i>'+(st==='bad'?'<b>!</b>':'')+'</span><span class="en" data-nt="1">'+esc(c.name)+'</span>'+(c.since&&st!=='ok'?'<small>'+BLD.since(c.since)+'</small>':'')+(c.pm||'')+BLD.remB(o)+'';
+  var inner='<span class="es">'+T(scr)+'</span><span class="ed"><i></i><i></i>'+(st==='bad'?'<b>!</b>':st==='op'||st==='pm'?'<b>❚❚</b>':'')+'</span><span class="en" data-nt="1">'+esc(c.name)+'</span>'+(c.since&&st!=='ok'?'<small>'+BLD.since(c.since)+'</small>':'')+(c.pm||'')+BLD.remB(o)+'';
+  // المهندس ومشرف النظام: بطاقة المصعد بحالته وإجراءاته (إيقاف · إعادة للعمل · طلب جديد · طلباته)
+  if(BLD.eng()||c.us)return '<button type="button" class="elv e-'+st+'" title="'+esc(T('حالة المصعد'))+'" data-n="'+esc(c.name)+'" onclick="BLD.elCard(this.dataset.n)">'+inner+'</button>';
   if(o)return '<button type="button" class="elv e-'+st+'" title="'+BLD.tip(c)+'" data-id="'+esc(o.id)+'" onclick="BLD.go(this.dataset.id)">'+inner+'</button>';
   if(BLD.can())return '<button type="button" class="elv e-'+st+'" title="'+esc(T('رفع طلب لهذا الموقع'))+'" data-k="el" data-n="'+esc(c.name)+'" onclick="BLD.newReq(this)">'+inner+'</button>';
   return '<span class="elv e-'+st+'">'+inner+'</span>'},
@@ -756,7 +761,7 @@ var BLD={tw:'',f:'all',
   if(hs.length>1)x+='<div class="hfbar"><span class="small muted">'+T('الفندق')+'</span><div class="seg" role="group">'+hs.map(function(k){return '<button class="'+(k.id===hid?'on':'')+'" data-v="'+esc(k.id)+'" onclick="W.setHf(this.dataset.v)"><span data-nt="1">'+esc(k.name)+'</span></button>'}).join('')+'</div></div>';
   var parts=[];if(n.el)parts.push(F('{0} من {1} مصاعد تعمل',n.elOk,n.el));if(n.el&&(pmt||n.pmDone))parts.push(F('الدورية هذا الشهر {0} من {1}',n.pmDone,n.el));if(n.ok+n.bad+n.rep)parts.push(n.bad+n.rep?F('{0} موقع تكييف به عطل',n.bad+n.rep):T('التكييف سليم في كل المواقع'));if(n.rep)parts.push(F('{0} بانتظار استبدال رئيسي',n.rep));
   x+='<div class="card bld-sum"><b>'+T('المبنى الآن')+'</b><span>'+parts.join(' · ')+'</span></div>';
-  if(d.els.length)x+='<div class="zfl"><h4>'+T('المصاعد')+'</h4><div class="elrow">'+d.els.map(BLD.elB).join('')+'</div></div>';
+  if(d.els.length)x+=BLD.sec('<div class="zfl"><h4>'+T('المصاعد')+'</h4><div class="elrow">'+d.els.map(BLD.elB).join('')+'</div></div>',BLD.side([[T('يعمل الآن'),n.elOk+' '+T('من')+' '+n.el,1],[T('متوقف لعطل'),n.down,0,n.down?'r':''],[T('احتجاز'),n.trap,0,n.trap?'r':''],[T('موقوف تشغيلياً'),n.op],[T('تحت الصيانة الدورية'),n.pmN],[T('الدورية هذا الشهر'),n.pmDone+' '+T('من')+' '+n.el],[T('الدورية القادمة'),BLD.next(h,'el')]]));
   var all=[];d.fls.forEach(function(g){all=all.concat(g.cells)});
   if(all.length){var L=twList(h.floors);if(BLD.tw&&L.indexOf(BLD.tw==='-'?'':BLD.tw)===-1)BLD.tw='';
    var cnt={all:all.length,bad:n.bad,rep:n.rep,ok:n.ok},fb=function(k,l,sw){var on=BLD.f===k,c=cnt[k];return '<button class="zf'+(on?' on':'')+(!c&&k!=='all'?' zero':'')+'" aria-pressed="'+on+'" onclick="BLD.f=\''+(on&&k!=='all'?'all':k)+'\';render()">'+(sw?'<i class="zs-'+sw+'"></i>':'')+T(l)+'<b>'+c+'</b></button>'};
@@ -766,10 +771,68 @@ var BLD={tw:'',f:'all',
      gs.forEach(function(g){var cs=g.cells.filter(function(c){return BLD.f==='all'||c.st===BLD.f});if(!cs.length)return;var bad=g.cells.filter(function(c){return c.st!=='ok'}).length;
       y+='<div class="zfl"><h4>'+esc(L.length?twName(String(g.f.tower||''))+' · '+g.f.name:(g.f.label||g.f.name))+(bad?' <small class="muted">· '+F('{0} عطل',bad)+'</small>':'')+'</h4><div class="zgrid">'+cs.map(function(c){return BLD.cellB(c,null,g.f.id)}).join('')+'</div></div>'});
      return y?'<div class="zmap"><h4 class="bld-k">'+T(title)+'</h4>'+y+'</div>':''};
-   var body=sec('rooms','الأدوار السكنية')+sec('service','الأدوار الخدمية');
-   x+=body||'<div class="card muted" style="text-align:center">'+T('لا مواقع بهذه التصفية.')+'</div>'}
+   var body=sec('rooms','الأدوار السكنية')+sec('service','الأدوار الخدمية'),wf={};d.fls.forEach(function(g){var k=g.cells.filter(function(c){return c.st!=='ok'}).length;if(k)wf[g.f.label||g.f.name]=k});var wk=Object.keys(wf).sort(function(a,b){return wf[b]-wf[a]})[0];
+   var acOpen=(W.b.orders||[]).filter(function(o){return o.hotel_id===h.id&&o.type==='ac'&&BLD.open(o)}).length;
+   x+=BLD.sec(body||'<div class="card muted" style="text-align:center">'+T('لا مواقع بهذه التصفية.')+'</div>',BLD.side([[T('مواقع بها عطل'),n.bad+n.rep,1,n.bad+n.rep?'r':''],[T('بانتظار استبدال رئيسي'),n.rep],[T('طلبات تكييف مفتوحة'),acOpen],[T('أكثر دور أعطالاً'),wk?esc(wk)+' ('+wf[wk]+')':'—']]))}
   x+='<p class="small muted" style="margin:0">'+T(BLD.can()?'من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه، والسليم لرفع طلب عليه.':'من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه.')+'</p>';
   return x}};
+// ═════════ المتعهد (المصاعد والسلامة): جدول الزيارات الدورية، وبدء الصيانة الدورية من الفندق (قرار صاحب المشروع 5 ديسمبر) ═════════
+Object.assign(C,{
+ plHs:function(){var b=C.b;return (b.hotels||[]).filter(function(h){return b.web||h.id===(b.hotel||{}).id})},
+ plU:function(h){return C.b.me.type==='sf'?SFX.sysL().map(function(x){return [x.k,T(x.ar)]}):(h.mine||h.elevators||[]).map(function(e){return [e,e]})},
+ plCard:function(){var b=C.b,P=C.pl||null,hs=C.plHs();if(!hs.length)return '';var td=BLD.today(),sf=b.me.type==='sf';
+  var x='<div class="card stack" style="gap:8px"><div class="row"><h3 style="font-size:15px;margin:0">'+T('جدول الزيارات الدورية')+'</h3>'+(P?'':'<button class="btn btn-o sm" onclick="C.pl={h:\''+hs[0].id+'\',u:[]};render()">'+T('+ موعد زيارة')+'</button>')+'</div>';
+  var any=0;hs.forEach(function(h){(h.plans||[]).filter(function(p){return p.day>=td}).forEach(function(p){any=1;x+='<div class="row small" style="border-top:1px solid var(--mist);padding-top:6px"><span><b>'+BLD.day(p.day)+'</b>'+(p.time?' · '+esc(p.time):'')+(hs.length>1?' · '+esc(h.name):'')+' · <span data-nt="1">'+esc(p.units.length?p.units.map(function(u){var q=C.plU(h).filter(function(z){return z[0]===u})[0];return q?q[1]:u}).join('، '):T(sf?'كل الأنظمة':'كل المصاعد'))+'</span></span><button class="btn btn-o sm" style="padding:2px 8px;min-height:0" data-h="'+esc(h.id)+'" data-id="'+esc(p.id)+'" onclick="C.plSave({hotel_id:this.dataset.h,id:this.dataset.id,cancel:1})">'+T('إلغاء')+'</button></div>'})});
+  if(!any&&!P)x+='<p class="small muted" style="margin:0">'+T('سجّل موعد زيارتك القادمة، فيظهر لمهندس الصيانة ومدير الفندق.')+'</p>';
+  if(P){var h=hs.filter(function(z){return z.id===P.h})[0]||hs[0];
+   if(hs.length>1)x+='<div class="chips">'+hs.map(function(z){return '<button class="chip'+(z.id===P.h?' on':'')+'" data-h="'+esc(z.id)+'" onclick="C.pl.h=this.dataset.h;C.pl.u=[];render()">'+esc(z.name)+'</button>'}).join('')+'</div>';
+   x+='<div class="grid g2"><div><label class="lbl">'+T('التاريخ')+'</label><input type="date" class="inp" min="'+td+'" value="'+esc(P.day||'')+'" onchange="C.pl.day=this.value"></div><div><label class="lbl">'+T('الوقت التقريبي (اختياري)')+'</label><input class="inp" value="'+esc(P.time||'')+'" placeholder="'+T('صباحاً')+'" oninput="C.pl.time=this.value"></div></div>';
+   x+='<div><span class="lbl">'+T(sf?'الأنظمة (فارغ = كل الأنظمة)':'المصاعد (فارغ = كل المصاعد)')+'</span><div class="chips">'+C.plU(h).map(function(u){var on=P.u.indexOf(u[0])!==-1;return '<button class="chip'+(on?' on':'')+'" data-u="'+esc(u[0])+'" onclick="var u=this.dataset.u,a=C.pl.u,k=a.indexOf(u);if(k<0)a.push(u);else a.splice(k,1);render()"><span data-nt="1">'+esc(u[1])+'</span></button>'}).join('')+'</div></div>';
+   x+='<div style="display:flex;gap:8px"><button class="btn btn-p sm" onclick="C.plSave({hotel_id:C.pl.h,day:C.pl.day,time:C.pl.time,units:C.pl.u})">'+T('حفظ الموعد')+'</button><button class="btn btn-o sm" onclick="C.pl=null;render()">'+T('إلغاء')+'</button></div>'}
+  // من الباركود أثناء الزيارة: بدء الصيانة الدورية يوقف المختار «تحت الصيانة الدورية» حتى يُرسل التقرير
+  if(!b.web&&b.visit){var h0=hs[0],us=(h0.ust||[]).filter(function(z){return z.st==='pm'}),Q=C.pms||null;
+   x+='<div style="border-top:1px solid var(--mist);padding-top:8px" class="stack">'+(us.length?'<p class="small" style="margin:0"><b>'+T('تحت الصيانة الدورية الآن')+':</b> <span data-nt="1">'+esc(us.map(function(z){return z.u}).join('، '))+'</span> · '+T('تنتهي بإرسال تقريرها')+'</p>':'');
+   if(!Q)x+='<button class="btn btn-o sm" style="align-self:flex-start" onclick="C.pms={u:[]};render()">'+T('بدء الصيانة الدورية الآن')+'</button>';
+   else x+='<span class="small muted">'+T(sf?'اختر الأنظمة التي تبدأ صيانتها: لا يُقبل بلاغ عليها حتى ترسل التقرير.':'اختر المصاعد التي تبدأ صيانتها: لا يُقبل بلاغ عليها حتى ترسل التقرير.')+'</span><div class="chips">'+C.plU(h0).map(function(u){var on=Q.u.indexOf(u[0])!==-1;return '<button class="chip'+(on?' on':'')+'" data-u="'+esc(u[0])+'" onclick="var u=this.dataset.u,a=C.pms.u,k=a.indexOf(u);if(k<0)a.push(u);else a.splice(k,1);render()"><span data-nt="1">'+esc(u[1])+'</span></button>'}).join('')+'</div><div style="display:flex;gap:8px"><button class="btn btn-p sm" onclick="if(!C.pms.u.length)return toast(T(\'اختر ما تبدأ صيانته.\'),\'err\');call(\'apiConAct\',S.tok,\'pmstop\',null,{units:C.pms.u}).then(function(r){C.b=r.boot;C.pms=null;toast(r.result.msg);render()})">'+T('بدء')+'</button><button class="btn btn-o sm" onclick="C.pms=null;render()">'+T('إلغاء')+'</button></div>';
+   x+='</div>'}
+  return x+'</div>'},
+ plSave:function(d){call('apiConAct',S.tok,'plan',null,d).then(function(r){C.b=r.boot;C.pl=null;toast(r.result.msg);render()})}
+});
+// ═════════ حالة المعدة وأرقام الأقسام (قرار صاحب المشروع 5 ديسمبر) ═════════
+Object.assign(BLD,{
+ // قسم بعمود أرقام على اليسار (وفوق القسم في الجوال)
+ sec:function(main,side){return '<div class="bsec"><div class="bmain">'+main+'</div>'+side+'</div>'},
+ side:function(rows){return '<aside class="bside">'+rows.map(function(r){if(r[2])return '<div class="bs-big"><span>'+r[0]+'</span><b class="'+(r[3]||'')+'">'+r[1]+'</b></div>';return '<div class="bs-r"><span>'+r[0]+'</span><b class="'+(r[3]||'')+'">'+(r[1]==null||r[1]===''?'—':r[1])+'</b></div>'}).join('')+'</aside>'},
+ day:function(d){return d?dmy(new Date(d+'T12:00:00+03:00').getTime()):''},
+ today:function(){var d=new Date(Date.now()+3*36e5);return d.toISOString().slice(0,10)},
+ next:function(h,t){var td=BLD.today(),p=(h.plans||[]).filter(function(x){return x.type===t&&x.day>=td})[0];return p?BLD.day(p.day)+(p.time?' · '+esc(p.time):''):'—'},
+ hotel:function(){var hid=BLD.hid();return BLD.hotels().filter(function(x){return x.id===hid})[0]},
+ REASONS:['ترشيد التشغيل','مناسبة أو فعالية','تنظيف أو أعمال في المبنى','طلب الإدارة','أخرى'],
+ elCard:function(name){BLD.um={k:'el',u:name};W.f={};W.modal=BLD.uView;render()},
+ sfCard:function(sys,unit){BLD.um={k:'sf',sys:sys,u:unit||''};W.f={};W.modal=BLD.uView;render()},
+ uState:function(h,k,u){return (h.ust||[]).filter(function(x){return x.k===k&&x.u===u})[0]||null},
+ uView:function(){var m=BLD.um,h=BLD.hotel();if(!m||!h){W.modal=null;return ''}var f=W.f,eng=BLD.eng(),c=null,us=null,dn=null,open=[];
+  if(m.k==='el'){c=BLD.data(h).els.filter(function(x){return x.name===m.u})[0];if(!c){W.modal=null;return ''}us=c.us;open=c.open||[];dn=c.st==='rep'?c.o:null}
+  else{us=m.u?BLD.uState(h,'sf',m.u):null;open=(W.b.orders||[]).filter(function(o){return o.hotel_id===h.id&&o.type==='sf'&&BLD.open(o)&&m.u&&String(o.equip||'').split('، ').indexOf(m.u)!==-1});dn=open.filter(function(o){return o.down_from&&!o.down_to})[0]||null}
+  var st=us?us.st:dn?'rep':'ok',lbl={ok:T('يعمل'),rep:T('متوقف لعطل'),op:T('موقوف تشغيلياً'),pm:T('تحت الصيانة الدورية')}[st],pc={ok:'st-closed',rep:'st-late',op:'st-review',pm:'st-decision'}[st];
+  var x='<div class="modal" onclick="if(event.target===this){W.modal=null;render()}"><div role="dialog" aria-modal="true" style="max-width:560px"><div class="row"><h2 style="font-size:18px"><span data-nt="1">'+esc(m.u||T('وحدة السلامة'))+'</span> '+(m.u?'<span class="pill '+pc+'">'+lbl+'</span>':'')+'</h2><button class="btn btn-o sm" onclick="W.modal=null;render()">'+T('إغلاق')+'</button></div>';
+  if(m.k==='sf'&&!m.u){var U=(h.sfu||[]).filter(function(u){return u.sys===m.sys});x+='<div><span class="lbl">'+T('اختر الوحدة')+'</span><div class="chips">'+U.map(function(u){var z=BLD.uState(h,'sf',u.name);return '<button class="chip" data-n="'+esc(u.name)+'" onclick="BLD.um.u=this.dataset.n;render()"><span data-nt="1">'+esc(u.name)+'</span>'+(z?' · '+T(z.st==='pm'?'دورية':'موقوف'):'')+'</button>'}).join('')+'</div></div></div></div>';return x}
+  if(us)x+='<div class="alert a-sand small"><b>'+lbl+'</b> · '+F('منذ {0}',dmy(us.from)+' '+hm(us.from))+(us.reason&&us.st==='op'?' · '+esc(us.reason):'')+(us.note?' · <span data-nt="1">'+esc(us.note)+'</span>':'')+(us.until?' · '+F('يعود متوقعاً {0}',BLD.day(us.until)):'')+'<br><span class="muted">'+F('بواسطة {0}',esc(us.by))+'</span> · '+T('لا يُقبل بلاغ عليه حتى يعود للعمل.')+'</div>';
+  else if(dn)x+='<div class="alert a-red small"><b>'+T('متوقف لعطل')+'</b> · '+F('منذ {0}',dmy(dn.down_from)+' '+hm(dn.down_from))+' · <span dir="ltr">'+esc(dn.id)+'</span></div>';
+  if(open.length)x+='<div class="stack" style="gap:6px"><span class="lbl">'+T('طلباته المفتوحة')+'</span>'+open.map(function(o){return '<button class="opt" style="text-align:start" onclick="BLD.go(\''+o.id+'\')"><b>'+esc(o.title)+'</b><span><span dir="ltr">'+esc(o.id)+'</span> · '+STLBL[o.status]+(o.con?' · '+esc(o.con):'')+'</span></button>'}).join('')+'</div>';
+  if(eng){var A=[];if(!us){A.push(['op',T('إيقاف تشغيلي')]);A.push(['pm',T('إيقاف للصيانة الدورية')])}if(us||dn)A.push(['run',T('إعادة للعمل')]);
+   x+='<div style="display:flex;gap:8px;flex-wrap:wrap">'+A.map(function(a){return '<button class="btn '+(f.sa===a[0]?'btn-p':'btn-o')+' sm" onclick="W.f={sa:\''+a[0]+'\'};render()">'+a[1]+'</button>'}).join('')+(!us&&BLD.can()&&m.k==='el'?'<button class="btn btn-o sm" data-n="'+esc(m.u)+'" onclick="BLD.newReq(this)" data-k="el">'+T('+ طلب جديد')+'</button>':'')+'</div>';
+   if(f.sa==='op')x+='<div><span class="lbl">'+T('السبب')+'</span><div class="chips">'+BLD.REASONS.map(function(r){return '<button class="chip'+(f.r===r?' on':'')+'" data-r="'+esc(r)+'" onclick="W.f.r=this.dataset.r;render()">'+T(r)+'</button>'}).join('')+'</div></div>';
+   if(f.sa==='op'||f.sa==='pm')x+='<div><label class="lbl">'+T('يعود متوقعاً (اختياري)')+'</label><input type="date" class="inp" value="'+esc(f.until||'')+'" min="'+BLD.today()+'" onchange="W.f.until=this.value"></div>';
+   if(f.sa)x+='<div><label class="lbl">'+T(f.sa==='run'?'ملاحظة الإعادة للعمل (إلزامية)':'ملاحظة (اختيارية)')+'</label><textarea class="inp" rows="2" oninput="W.f.note=this.value">'+esc(f.note||'')+'</textarea></div><button class="btn btn-p" onclick="BLD.uAct()">'+T('تأكيد')+'</button>';
+   if(f.sa==='run'&&dn)x+='<p class="small muted" style="margin:0">'+T('يُغلق عدّاد التوقف بوقتك، ويبقى الطلب مفتوحاً ليكمل المتعهد تقريره.')+'</p>'}
+  else if(!us&&BLD.can()&&m.k==='el')x+='<button class="btn btn-p sm" style="align-self:flex-start" data-n="'+esc(m.u)+'" data-k="el" onclick="BLD.newReq(this)">'+T('+ طلب جديد')+'</button>';
+  return x+'</div></div>'},
+ uAct:function(){var m=BLD.um,f=W.f,h=BLD.hid(),p;
+  if(f.sa==='run'){if(!String(f.note||'').trim())return toast(T('اكتب ملاحظة الإعادة للعمل.'),'err');p=call('apiEngUnitRun',S.tok,h,m.k,m.u,f.note)}
+  else{if(f.sa==='op'&&!f.r)return toast(T('اختر سبب الإيقاف.'),'err');p=call('apiEngUnitStop',S.tok,h,m.k,[m.u],f.sa,f.sa==='pm'?'صيانة دورية':f.r,f.note||'',f.until||'')}
+  p.then(function(r){W.b=r.boot;W.modal=null;W.f={};toast(T(f.sa==='run'?'عاد للعمل.':'سُجّل الإيقاف.'));render()})}
+});
 (function(){var D={"حالة المبنى":"Building status","العمليات":"Operations","المبنى الآن":"The building now","صيانة":"Maintenance","منذ {0} يوماً":"{0} days ago","رُفع على هذا الموقع {0} مرة أخرى":"Raised again {0} times on this location","الصيانة الدورية هذا الشهر":"Preventive maintenance this month","الدورية":"PM","الدورية هذا الشهر {0} من {1}":"PM this month {0} of {1}","🔔 تذكير ×{0}":"🔔 Reminder ×{0}","🔔 {0} تذكير":"🔔 {0} reminders","▲ ▼":"▲ ▼","{0} من {1} مصاعد تعمل":"{0} of {1} elevators working","{0} موقع تكييف به عطل":"{0} AC locations with a fault","التكييف سليم في كل المواقع":"AC fine in all locations","{0} بانتظار استبدال رئيسي":"{0} awaiting major replacement","المصاعد":"Elevators","التكييف":"Air conditioning","يعمل":"Working","طلب مفتوح":"Open request","متوقف":"Stopped","احتجاز":"Entrapment","سليم":"OK","عطل":"Fault","عطل مفتوح":"Open fault","بانتظار استبدال رئيسي":"Awaiting major replacement","كمبروسر":"Compressor","وحدة خارجية":"Outdoor unit","{0} عطل":"{0} faults","{0} طلبات":"{0} requests","كل الأبراج":"All towers","لا مواقع بهذه التصفية.":"No locations with this filter.","لا فنادق لعرضها.":"No hotels to show.","بلا متعهد":"No contractor","من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه، والسليم لرفع طلب عليه.":"From open requests and the “Working now?” answer at each handover. Tap a coloured square for its request card, or a green one to raise a request.","من الطلبات المفتوحة وإجابة «يعمل الآن؟» عند كل تسليم. اضغط الملوّن لبطاقة طلبه.":"From open requests and the “Working now?” answer at each handover. Tap a coloured square for its request card.","رفع طلب لهذا الموقع":"Raise a request for this location"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 (function(){var ov=W.opsView;W.opsView=function(){if(!W.b||!W.b.orders||!BLD.hotels().length)return ov.apply(this,arguments);
   var sub='<div class="subnav" role="tablist">'+[['','العمليات'],['bld','حالة المبنى']].map(function(q){return '<button role="tab" class="'+((W.ov||'')===q[0]?'on':'')+'" data-v="'+q[0]+'" onclick="W.ov=this.dataset.v;W.mdet=0;render()">'+T(q[1])+'</button>'}).join('')+'</div>';
@@ -839,9 +902,14 @@ var TM={f:{},r:null,
 .zc.bz{cursor:default}.zc.bnew:hover{box-shadow:inset 0 0 0 2px var(--gold)}button.zc.bz{cursor:pointer;font:inherit;font-weight:700}.zc.bel{min-width:96px;min-height:60px;font-size:15px}
 @media(max-width:899px){.zc.bz:not(.bel){min-width:46px;min-height:36px;padding:3px 5px;font-size:12px}}
 .elrow{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 18px;padding:4px 0}
+.bsec{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:14px;align-items:start}.bmain{min-width:0}
+.bside{border-inline-start:1px solid var(--bd);padding-inline-start:12px;display:flex;flex-direction:column;gap:7px;font-size:13px;position:sticky;top:8px}
+.bs-big{display:flex;flex-direction:column}.bs-big span{font-size:12px;color:var(--muted)}.bs-big b{font-size:22px;color:var(--navy)}
+.bs-r{display:flex;justify-content:space-between;gap:8px}.bs-r span{color:var(--ink2)}.bs-r b{color:var(--navy);white-space:nowrap}.bside b.r{color:var(--st-inf)}
+@media(max-width:899px){.bsec{grid-template-columns:1fr}.bside{order:-1;border-inline-start:0;border-bottom:1px solid var(--bd);padding:0 0 8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:static}}
 .elv{--ec:var(--st-okT);display:flex;flex-direction:column;align-items:center;gap:4px;width:92px;padding:6px 4px;border:0;background:none;font:inherit;color:var(--navy);border-radius:12px}
 button.elv{cursor:pointer}button.elv:hover{background:var(--mist)}
-.elv.e-bad{--ec:var(--st-ready)}.elv.e-rep{--ec:var(--st-inf)}
+.elv.e-bad{--ec:var(--st-ready)}.elv.e-rep{--ec:var(--st-inf)}.elv.e-op{--ec:var(--muted)}.elv.e-pm{--ec:#3E6E9E}.elv.e-op .es,.elv.e-pm .es{color:#DCE6F0}.elv.e-op .ed b,.elv.e-pm .ed b{font-size:10px;letter-spacing:-1px}
 .elv .es{width:74px;padding:4px 0;border-radius:6px;background:var(--brand);color:var(--st-ok);font-size:12.5px;font-weight:700;text-align:center;letter-spacing:.5px}
 .elv.e-bad .es{color:var(--st-due)}.elv.e-rep .es{color:#F6C2B9}
 .elv .ed{position:relative;display:flex;gap:3px;width:74px;height:84px;padding:5px;border:3px solid var(--ec);border-radius:7px;box-sizing:border-box}

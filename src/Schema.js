@@ -4,7 +4,7 @@
  * كل عمود: [الاسم، الوصف].
  */
 
-var SCHEMA_VERSION = 54;
+var SCHEMA_VERSION = 55;
 
 /** رابط تطبيق الويب الثابت (يُملأ بعد أول نشر) */
 var WEB_URL = 'https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec';
@@ -178,6 +178,18 @@ var SCHEMA = [
     ['close_id', 'المعرّف'], ['type', 'ac · pc · wt'], ['con_id', 'المتعهد'], ['hotel_id', 'الفندق'], ['month', 'الشهر (YYYY-MM)'], ['part', 'الجزء (للتقرير الكبير)'],
     ['data', 'لقطة التقرير (JSON مجزأ)'], ['issued_at', 'صدر'], ['updated_at', 'أُعيد (المياه: مطابقة بعد الإغلاق)'], ['added', 'رحلات أُضيفت بعد الإغلاق']] },
 
+  // حالة المعدة (قرار صاحب المشروع 5 ديسمبر): إيقاف تشغيلي أو للصيانة الدورية للمصعد ووحدة السلامة، والسطر المفتوح = الحالة الآن، والكل سجل
+  { name: 'UnitStops', cols: [
+    ['stop_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['kind', 'el = مصعد · sf = وحدة سلامة'], ['unit', 'اسم المصعد أو الوحدة'],
+    ['st', 'op = إيقاف تشغيلي · pm = صيانة دورية'], ['reason', 'السبب'], ['note', 'ملاحظة'], ['until_exp', 'موعد العودة المتوقع'],
+    ['from_at', 'بدأ'], ['by', 'أوقفه'], ['to_at', 'عاد للعمل'], ['to_by', 'أعاده'], ['to_note', 'ملاحظة الإعادة']] },
+
+  // جدول الزيارات الدورية (قرار صاحب المشروع 5 ديسمبر): يرفعه قائد فريق المتعهد أو مهندس الصيانة
+  { name: 'PmPlans', cols: [
+    ['plan_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['type', 'el · sf'], ['con_id', 'المتعهد'], ['day', 'التاريخ yyyy-MM-dd'],
+    ['time', 'الوقت التقريبي'], ['units', 'المصاعد أو الأنظمة (مفصولة بـ «، »؛ فارغ = الكل)'], ['note', 'ملاحظة'],
+    ['by', 'سجّله'], ['at', 'وقت التسجيل'], ['status', 'فارغ = قائم · cancelled']] },
+
   { name: 'PcReports', cols: [
     ['report_id', 'المعرّف'], ['con_id', 'المتعهد'], ['hotel_id', 'الفندق'], ['month', 'الشهر yyyy-MM'], ['att', 'ملف التقرير'], ['by_name', 'رفعه'], ['at', 'الوقت']] },
 
@@ -227,7 +239,7 @@ var STATUS = {
 var ID_PREFIX = {
   Hotels: 'HTL', Floors: 'FLR', Rooms: 'RM', Elevators: 'ELV', SafetyUnits: 'SFU', Users: 'USR', Contractors: 'CON',
   Contracts: 'CTR', Lists: 'LST', WorkOrders: 'AWN', WOLog: 'LOG', Arrivals: 'ARV', CorrectiveActions: 'CA', Notes: 'NT',
-  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', MonthCloses: 'MC'
+  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', UnitStops: 'US', PmPlans: 'PP', MonthCloses: 'MC'
 };
 
 function tableDef(name) {

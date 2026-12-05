@@ -91,7 +91,19 @@ var MonthClose = (function () {
     var rep = {}; done.forEach(function (x) { x.bad.forEach(function (i) { (rep[i] = rep[i] || []).push(x.name); }); });
     var repL = Object.keys(rep).filter(function (i) { return rep[i].length > 1; }).map(function (i) { return { i: Number(i), els: rep[i] }; }).sort(function (a, b) { return b.els.length - a.els.length || a.i - b.i; });
     var ctr = Orders.activeContract(hid, 'el');
-    return { kind: 'el', month: month, from: B.from, to: B.to, els: els,
+    // التوقف المخطط (الصيانة الدورية) والتشغيلي من حالة المعدة: لا يُحسب على المتعهد
+    var SH = Stops.hours(hid, 'el', B.a, B.b), stopH = { pm: 0, op: 0 };
+    els.forEach(function (x) { var h = SH[x.name] || { pm: 0, op: 0 }; x.pmH = Math.round(h.pm * 10) / 10; x.opH = Math.round(h.op * 10) / 10; stopH.pm += h.pm; stopH.op += h.op; });
+    stopH.pm = Math.round(stopH.pm * 10) / 10; stopH.op = Math.round(stopH.op * 10) / 10;
+    // جدول الزيارات مقابل التنفيذ: أقرب زيارة من اليوم السابق للموعد فصاعداً شملت أحد مصاعده
+    var vis = []; els.forEach(function (x) { x.visits.forEach(function (v) { vis.push({ at: v.at, u: x.name, day: Utilities.formatDate(new Date(v.at), TZ, 'yyyy-MM-dd') }); }); });
+    var plans = Plans.inMonth(hid, 'el', month).map(function (p) {
+      var p0 = Utilities.formatDate(new Date(new Date(p.day + 'T12:00:00+03:00').getTime() - DAY), TZ, 'yyyy-MM-dd');
+      var hit = vis.filter(function (v) { return v.day >= p0 && (!p.units.length || p.units.indexOf(v.u) !== -1); }).sort(function (a, b) { return a.at - b.at; })[0];
+      var late = hit ? Math.round((new Date(hit.day + 'T12:00:00+03:00') - new Date(p.day + 'T12:00:00+03:00')) / DAY) : null;
+      return { day: p.day, time: p.time, units: p.units, by: p.by, done: hit ? hit.day : '', late: late };
+    });
+    return { kind: 'el', stopH: stopH, plans: plans, month: month, from: B.from, to: B.to, els: els,
       cov: { done: done.length, total: els.length, missing: els.filter(function (x) { return !x.visits.length; }).map(function (x) { return x.name; }) },
       pmExp: ctr ? Number(ctr.pm_per_month) || 0 : 0, visits: files.length, rd: sDen ? Math.round(100 * sOk / sDen) : null,
       stopped: done.filter(function (x) { return x.wk === 'لا'; }).map(function (x) { return x.name; }),

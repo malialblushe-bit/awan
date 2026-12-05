@@ -531,7 +531,8 @@ var Ops = (function () {
 
   /** مدير الإشراف: دورية الرش لكل نوع مرفق. rows: {ftype: days} */
   function saveSchedule(s, hotelId, rows, from) {
-    if (s.role !== 'supmgr' && s.role !== 'admin') throw new Error('الجدولة لمدير الإشراف.');
+    // مدير الفندق يرى دورية الرش ويعدّلها (قرار صاحب المشروع 5 ديسمبر)
+    if (s.role !== 'supmgr' && s.role !== 'admin' && s.role !== 'gm') throw new Error('الجدولة لمدير الإشراف أو مدير الفندق.');
     if (supHotels(s).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
     var cur = curMon_(); from = monStr_(from) || cur;
     if (!/^\d{4}-\d{2}$/.test(from)) throw new Error('اختر الشهر الذي يسري منه التعديل.');
