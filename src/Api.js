@@ -2045,7 +2045,9 @@ function apiSvcMonth(token, kind, hotelId, month) {
       if (f.rooms.length) { var g = ty['غرف النزلاء'] = ty['غرف النزلاء'] || [0, 0]; f.rooms.forEach(function (z) { g[1]++; if (z.done >= z.req) g[0]++; }); }
       Object.keys(f.fac).forEach(function (t) { var q = ty[t] = ty[t] || [0, 0]; f.fac[t].forEach(function (z) { q[1]++; if (z.done >= z.req) q[0]++; }); });
     });
-    return { kind: 'pc', month: month, con: pc.con_id, rooms: C.sum.rooms, fac: C.sum.fac, flags: C.sum.flags, slaH: C.sum.slaH, g: C.sum.g,
+    // غرف النزلاء = المرشوشة فعلاً في الشهر (لا «ضمن الدورة» من رشة الشهر السابق)
+    var rm = [0, 0]; C.floors.forEach(function (f) { f.rooms.forEach(function (z) { rm[1]++; if (z.done >= z.req) rm[0]++; }); });
+    return { kind: 'pc', month: month, con: pc.con_id, rooms: rm, fac: C.sum.fac, flags: C.sum.flags, slaH: C.sum.slaH, g: C.sum.g,
       traps: { due: TR.sum.due, done: TR.sum.done, finds: TR.sum.finds, active: TR.sum.active }, types: Object.keys(ty).map(function (k) { return { t: k, d: ty[k][0], n: ty[k][1] }; }) };
   }
   throw new Error('نوع غير معروف.');

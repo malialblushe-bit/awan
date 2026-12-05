@@ -232,15 +232,19 @@ var SVM={c:{},m:null,open:false,
  nav:function(){var m=SVM.mon(),cur=m>=SVM.cur();return '<div class="kst-h"><b>'+T('إجمالي الفترة')+'</b><span class="kst-n"><button class="chip" onclick="SVM.m=W.monShift(SVM.mon(),-1);render()" aria-label="'+T('الشهر السابق')+'">‹</button><b>'+W.monName(m)+'</b><button class="chip"'+(cur?' disabled':'')+' onclick="SVM.m=W.monShift(SVM.mon(),1);render()" aria-label="'+T('الشهر التالي')+'">›</button></span></div>'},
  kc:function(l,v,sub,cls){return '<div class="kc'+(cls?' '+cls:'')+'"><span>'+l+'</span><b>'+v+'</b><small>'+(sub||'')+'</small></div>'},
  pct:function(a,n){return n?Math.round(a/n*100):null},
+ /** مؤشر إكمال كعداد السرعة: القوس بالنسبة، وعلامة المتوقع حتى اليوم إن وُجدت */
+ gc:function(l,p,sub,c,mk){var col=c==='ok'?'var(--st-okT)':c==='bad'?'var(--st-inf)':c==='mid'?'var(--goldD)':'var(--navy)',arc='M10 54 A44 44 0 0 1 98 54',v=p==null?0:Math.max(0,Math.min(100,p)),m='';
+  if(mk!=null){var a=Math.PI*(1-mk/100),f=function(r){return (54+r*Math.cos(a)).toFixed(1)+' '+(54-r*Math.sin(a)).toFixed(1)};m='<path d="M'+f(36)+' L'+f(52)+'" stroke="var(--ink2)" stroke-width="2" stroke-linecap="round"/>'}
+  return '<div class="kc kg"><span>'+l+'</span><div class="kg-w"><svg viewBox="0 0 108 60" width="120" height="66" aria-hidden="true"><path d="'+arc+'" fill="none" stroke="var(--mist)" stroke-width="9" stroke-linecap="round"/>'+(v?'<path d="'+arc+'" fill="none" stroke="'+col+'" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="'+v+' 100"/>':'')+m+'</svg><b style="color:'+(p==null?'var(--muted)':col)+'">'+(p==null?'—':p+'%')+'</b></div><small>'+sub+'</small></div>'},
  bar:function(l,segs,note){return '<span>'+l+'</span><div class="kb">'+segs.map(function(g){return '<i class="'+g[0]+'" style="width:'+Math.max(0,Math.min(100,g[1]))+'%"></i>'}).join('')+'</div><small>'+note+'</small>'},
  key:function(L){return '<div class="kst-k">'+L.map(function(k){return '<span><i class="'+k[0]+'"></i>'+T(k[1])+'</span>'}).join('')+'</div>'},
  // النفايات: رفعات الشهر مقابل العقد · هذا الأسبوع · النظافة · الغسل، وشريط لكل أسبوع
  wa:function(hid){var d=SVM.get('wa',hid),x='<div class="kst">'+SVM.nav();if(!d||d.err)return x+'<p class="small muted" style="margin:0">'+(d?esc(d.err):'…')+'</p></div>';
   var wk=d.weeks.filter(function(w){return w.cur})[0],cur=SVM.mon()===SVM.cur();
-  x+='<div class="kst-g">'+SVM.kc(T('رفعات الشهر'),d.rem+(d.exp?' <i>'+T('من')+' '+d.exp+'</i>':''),d.per?F('المتوقع حسب العقد: {0} أسبوعياً',d.per):T('لا عقد نفايات ساري'),d.exp?(d.rem>=d.exp?'ok':'bad'):'');
-  x+=cur&&wk?SVM.kc(T('هذا الأسبوع'),wk.n+(wk.req?' <i>'+T('من')+' '+wk.req+'</i>':''),T('رفع مكتمل')):SVM.kc(T('لم تحضر الشاحنة'),d.noTruck,F('من {0} زيارة',d.visits),d.noTruck?'bad':'');
-  x+=SVM.kc(T('متوسط النظافة'),d.avg==null?'—':d.avg+' <i>/ 5</i>',F('من {0} زيارة',d.rated));
-  x+=SVM.kc(T('الغسل بعد الترحيل'),d.wash==null?'—':d.wash+'%',F('من {0} حضور للشاحنة',d.came),d.wash!=null&&d.wash<80?'bad':'')+'</div>';
+  x+='<div class="kst-g">'+SVM.kc(T('رفع الشهر'),d.rem+(d.exp?' <i>'+T('من')+' '+d.exp+'</i>':''),d.per?F('المتوقع حسب العقد: {0} أسبوعياً',d.per):T('لا عقد نفايات ساري'),d.exp?(d.rem>=d.exp?'ok':'bad'):'');
+  x+=cur&&wk?SVM.kc(T('رفع الأسبوع'),wk.n+(wk.req?' <i>'+T('من')+' '+wk.req+'</i>':''),T('رفع مكتمل')):SVM.kc(T('غياب الشاحنة'),d.noTruck,F('من {0} زيارة',d.visits),d.noTruck?'bad':'');
+  x+=SVM.kc(T('النظافة'),d.avg==null?'—':d.avg+' <i>/ 5</i>',F('من {0} زيارة',d.rated));
+  x+=SVM.kc(T('الغسل'),d.wash==null?'—':d.wash+'%',F('من {0} حضور للشاحنة',d.came),d.wash!=null&&d.wash<80?'bad':'')+'</div>';
   if(d.per&&d.weeks.length){x+='<div class="kst-t">'+d.weeks.map(function(w){var r=Math.max(w.req,1),miss=w.cur?0:Math.max(0,w.req-w.n),left=w.cur?Math.max(0,w.req-w.n):0,p=function(v){return v/Math.max(r,w.n)*100};
     return SVM.bar(w.cur?T('هذا الأسبوع'):dmy(w.a),[['c',p(w.n)],['l',p(miss)],['o',p(left)]],F('{0} من {1}',w.n,w.req)+(miss?' · '+F('فائت {0}',miss):''))}).join('')+'</div>'+SVM.key([['c','رفع مكتمل'],['l','فائت'],['o','باقٍ هذا الأسبوع']])}
   if(d.rejected)x+='<p class="small muted" style="margin:0">'+F('{0} زيارة مرفوضة لا تُحسب',d.rejected)+'</p>';
@@ -248,10 +252,12 @@ var SVM={c:{},m:null,open:false,
  // المكافحة: غرف النزلاء · المرافق في موعدها · البلاغات ضمن الزمن · فحص المصائد، وشريط لكل نوع منطقة
  pc:function(hid){var d=SVM.get('pc',hid),x='<div class="kst">'+SVM.nav();if(!d||d.err||d.none)return x+'<p class="small muted" style="margin:0">'+(!d?'…':d.none?T('لا عقد مكافحة ساري'):esc(d.err))+'</p></div>';
   var pp=function(a){var v=SVM.pct(a[0],a[1]);return v==null?'—':v+'%'},cl=function(a,ok){var v=SVM.pct(a[0],a[1]);return v==null?'':v>=ok?'ok':'bad'},t=d.traps||{};
-  x+='<div class="kst-g">'+SVM.kc(T('غرف النزلاء المكتملة'),pp(d.rooms),F('{0} من {1} غرفة',d.rooms[0],d.rooms[1]),cl(d.rooms,90));
-  x+=SVM.kc(T('المرافق في موعدها'),pp(d.fac),F('{0} من {1} مرفق',d.fac[0],d.fac[1]),cl(d.fac,90));
-  x+=SVM.kc(T('بلاغات الإصابة ضمن الزمن'),pp(d.flags),d.flags[1]?F('{0} من {1} · خلال {2} ساعة',d.flags[0],d.flags[1],d.slaH):T('لا بلاغات'),cl(d.flags,90));
-  x+=SVM.kc(T('الالتزام بفحص المصائد'),pp([t.done||0,t.due||0]),t.due?F('{0} فحص من {1}',t.done,t.due)+(t.finds?' · '+F('آفة في {0}',t.finds):''):F('{0} مصيدة نشطة',t.active||0),cl([t.done||0,t.due||0],90))+'</div>';
+  var cur=SVM.mon()===SVM.cur(),y=+SVM.mon().slice(0,4),mo=+SVM.mon().slice(5,7),md=new Date(Date.UTC(y,mo,0)).getUTCDate(),pace=cur?Math.round(+new Date(Date.now()+108e5).toISOString().slice(8,10)/md*100):null;
+  var g=function(l,a,sub,mk){var p=SVM.pct(a[0],a[1]),ref=mk!=null?mk:90,c=p==null?'':p>=ref?'ok':p>=ref*0.7?'mid':'bad';return SVM.gc(l,p,sub,c,mk)};
+  x+='<div class="kst-g">'+g(T('رش الغرف'),d.rooms,F('{0} من {1} غرفة',d.rooms[0],d.rooms[1])+(pace!=null?' · '+F('المتوقع حتى اليوم {0}%',pace):''),pace);
+  x+=g(T('رش المرافق'),d.fac,F('{0} من {1} مرفق',d.fac[0],d.fac[1]));
+  x+=g(T('معالجة البلاغات'),d.flags,d.flags[1]?F('{0} من {1} · خلال {2} ساعة',d.flags[0],d.flags[1],d.slaH):T('لا بلاغات'));
+  x+=g(T('فحص المصائد'),[t.done||0,t.due||0],t.due?F('{0} فحص من {1}',t.done,t.due)+(t.finds?' · '+F('آفة في {0}',t.finds):''):F('{0} مصيدة نشطة',t.active||0))+'</div>';
   return x+'</div>'},
  // المياه (من بيانات الصفحة): الكمية والرحلات · المعتمد · بانتظار المطابقة · المكرر والمرفوض، والمقارنة بالأيام نفسها من الشهر السابق
  wt:function(){var w=W.b.water,hf=(WT.v||{}).h||'all',m=SVM.mon(),cur=m===SVM.cur(),pm=W.monShift(m,-1),inH=function(k){return hf==='all'||k===hf},ser=w.ser||{},fmt=function(n){return (Math.round(n*10)/10).toLocaleString('en')};
@@ -260,12 +266,8 @@ var SVM={c:{},m:null,open:false,
   var L=w.loads.filter(function(l){return inH(l.hotel_id)&&new Date(l.at+108e5).toISOString().slice(0,7)===m}),pend=L.filter(function(l){return l.status==='pending'}),dup=pend.filter(function(l){return l.dup}).length,rj=L.filter(function(l){return l.status==='rejected'}).length;
   var x='<div class="kst">'+SVM.nav()+'<div class="kst-g">'+SVM.kc(T('الكمية'),fmt(tc)+' <i>'+T('طن')+'</i>',F('{0} رحلة',c[1]+c[3])+(dv!=null?' · '+(dv>=0?'↑ ':'↓ ')+Math.abs(dv)+'% '+T(cur?'عن الأيام نفسها من الشهر السابق':'عن الشهر السابق'):''));
   x+=SVM.kc(T('المعتمد'),c[1]+' <i>'+T('رحلة')+'</i>',fmt(c[0])+' '+T('طن'),'ok');
-  x+=SVM.kc(T('بانتظار المطابقة'),c[3]+' <i>'+T('رحلة')+'</i>',pend.length?F('أقدمها {0}',ago(Math.min.apply(null,pend.map(function(l){return l.at})))):T('لا شيء معلّق'),c[3]?'bad':'');
-  x+=SVM.kc(T('مكرر محتمل · مرفوض'),dup+' · '+rj,T('آخر 40 يوماً'),dup?'bad':'')+'</div>';
-  // شريط لكل أسبوع من الشهر: المعتمد والمعلّق بالطن
-  var wk={};Object.keys(ser).forEach(function(k){if(!inH(k))return;Object.keys(ser[k].d).forEach(function(dd){if(dd.slice(0,7)!==m)return;var i=Math.floor((+dd.slice(8)-1)/7),v=ser[k].d[dd],o=wk[i]=wk[i]||[0,0];o[0]+=v[0];o[1]+=v[2]})});
-  var ks=Object.keys(wk).sort(),mx=Math.max.apply(null,ks.map(function(i){return wk[i][0]+wk[i][1]}).concat([1]));
-  if(ks.length)x+='<div class="kst-t">'+ks.map(function(i){var o=wk[i];return SVM.bar(F('الأيام {0}–{1}',i*7+1,Math.min(i*7+7,31)),[['c',o[0]/mx*100],['o',o[1]/mx*100]],fmt(o[0]+o[1])+' '+T('طن'))}).join('')+'</div>'+SVM.key([['c','معتمد'],['o','بانتظار المطابقة']]);
+  x+=SVM.kc(T('قيد المطابقة'),c[3]+' <i>'+T('رحلة')+'</i>',pend.length?F('أقدمها {0}',ago(Math.min.apply(null,pend.map(function(l){return l.at})))):T('لا شيء معلّق'),c[3]?'bad':'');
+  x+=SVM.kc(T('مكرر ومرفوض'),dup+' · '+rj,T('آخر 40 يوماً'),dup?'bad':'')+'</div>';
   return x+'</div>'},
  // المطوي للميدان: سطر واحد يفتح الإجمالي
  box:function(html){if(SVM.viewer())return html;return '<button class="opt" aria-expanded="'+SVM.open+'" onclick="SVM.open=!SVM.open;render()"><b>'+T('إجمالي الفترة')+' · '+W.monName(SVM.mon())+' <span aria-hidden="true">'+(SVM.open?'▴':'▾')+'</span></b><span>'+T('أرقام الشهر وتوزيعها')+'</span></button>'+(SVM.open?html:'')},
@@ -286,7 +288,7 @@ var SVM={c:{},m:null,open:false,
   return SVM.compose(ch,SVM.now('pc',hid),(SV.pv||'map')==='map'?SVM.pc(hid):'',ops)};
  SV.wasteView=function(){SV._k='wa';var hid=SV.hid(),ch=SV.hotelChips();SV._noCh=1;try{var ops=wv()}finally{SV._noCh=0}return SVM.compose(ch,SVM.now('wa',hid),SVM.wa(hid),ops)};
  // المياه: «عليك الآن» هي بطاقة «بانتظار مطابقتك» نفسها، ثم الإجمالي قبل السجل للمطّلعين وبعده للمكاتب الأمامية
- WT.view=function(){var h=wtv(),s=SVM.wt(),i=h.indexOf(WT._mk||'<!--wtc-->');if(!SVM.viewer())return h.replace(/<\/div>$/,SVM.box(s)+'</div>');return i<0?h:h.slice(0,i)+s+h.slice(i)}})();
+ WT.view=function(){return wtv().replace('<!--wtt-->',SVM.wt())}})();
 SV.caSend=function(id){var r=($('#car')||{}).value||'',q=($('#caq')||{}).value||'';SV.run('apiPcCA',id,{reason:r,required:q,zones:Object.keys(SV.caz||{})}).then(function(){SV.cal=null;SV.caz={};toast(T('أُصدر الإجراء التصحيحي ووصل للمتعهد.'))})};
 SV.caVerify=function(id,a){var n=($('#cav_'+id)||{}).value||'';SV.run('apiSupCAVerify',id,a,n).then(function(){toast(a==='close'?T('أُغلق الإجراء: فعّال.'):T('أُعيد الإجراء للمتعهد.'))})};
 (function(){var lc=SV.logCard;SV.logCard=function(l){var h=lc(l),rj=l.status==='rejected',can=!!(SV.b&&SV.b.canReject)&&!rj&&S.mode!=='con',x='',rz=l.rejZones||[],zi=l.zoneIds||[],zn=function(id){var i=zi.indexOf(id);return i<0?id:l.zones[i]};
@@ -626,8 +628,10 @@ var PCRP={f:{},
   var G=null;if(r.sum.g){G={tot:0,cov:0,on:0,clean:0,ok:0,late:0,no:0,rep:0,cyc:r.sum.g.cyc};fl.forEach(function(x){x.rooms.forEach(function(z){if(!z.st)return;G.tot++;G[z.st]++;if(z.cnt){G.cov++;if(!z.bad)G.clean++}if(z.on)G.on++})})}
   var gc=G?[[T('التغطية'),G.cov+' / '+G.tot,pc(G.cov,G.tot)+' · '+T('رُشّت مرة على الأقل')],[T('الالتزام بالدورة'),G.on+' / '+G.tot,pc(G.on,G.tot)+' · '+F('آخر رش خلال {0} يوماً',G.cyc)],[T('الأثر'),G.clean+' / '+G.cov,pc(G.clean,G.cov)+' · '+T('بلا بلاغ خلال 30 يوماً بعد الرش')]]:[[T('غرف النزلاء المكتملة'),rd+' / '+rt,pc(rd,rt)]];
   var b=(f.closed?MC.pcBan():'')+PCRP.cards(gc.concat(ft?[[T('المرافق المكتملة'),fd+' / '+ft,pc(fd,ft)]]:[]).concat([[T('بلاغات الإصابة ضمن الزمن'),r.sum.flags[0]+' / '+r.sum.flags[1],F('خلال {0} ساعة',r.sum.slaH)]]));
-  var GS={ok:['ok','OK'],late:['late',T('متأخر')],no:['no',f.closed?T('غير منجز'):'✗'],rep:['again',T('متكررة')]};
-  var cell=function(z){if(z.st){var g=GS[z.st];return '<span class="pz '+g[0]+'">'+(z.inf?'<i class="pinf"></i>':'')+'<b data-nt="1">'+esc(z.n)+'</b><small>'+g[1]+'</small></span>'}var c=PCRP.st(z.done,z.req);return '<span class="pz '+c+'">'+(z.inf?'<i class="pinf"></i>':'')+'<b data-nt="1">'+esc(z.n)+'</b><small>'+(c==='ok'?'OK':c==='no'?(f.closed?T('غير منجز'):'✗'):z.done+' '+T('من')+' '+z.req)+'</small></span>'};
+  // ألوان غرف النزلاء (قرار صاحب المشروع 5 ديسمبر): أخضر فاتح بالعدد المطلوب · أخضر غامق أكثر منه · أصفر لم تُرش في الفترة وما زالت ضمن دورتها · أحمر تتطلب متابعة؛ والنقطة الحمراء للإصابة
+  var gk=function(z){var c=z.cnt||0;return c>z.req?'more':c>=z.req?'ok':z.on?'wait':'fu'},GK={more:0,ok:0,wait:0,fu:0};fl.forEach(function(x){x.rooms.forEach(function(z){if(z.st)GK[gk(z)]++})});
+  var GS={more:function(z){return ['more','× '+z.cnt]},ok:function(){return ['ok','OK']},wait:function(z){return ['wait',z.cnt?z.cnt+' '+T('من')+' '+z.req:T('لم تُرش بعد')]},fu:function(z){return ['fu',z.cnt?z.cnt+' '+T('من')+' '+z.req:T('متابعة')]}};
+  var cell=function(z){if(z.st){var g=GS[gk(z)](z);return '<span class="pz '+g[0]+'">'+(z.inf?'<i class="pinf"></i>':'')+'<b data-nt="1">'+esc(z.n)+'</b><small>'+g[1]+'</small></span>'}var c=PCRP.st(z.done,z.req);return '<span class="pz '+c+'">'+(z.inf?'<i class="pinf"></i>':'')+'<b data-nt="1">'+esc(z.n)+'</b><small>'+(c==='ok'?'OK':c==='no'?(f.closed?T('غير منجز'):'✗'):z.done+' '+T('من')+' '+z.req)+'</small></span>'};
   // خلية نوع مرفق: وحدة واحدة ✓ أو المنفذ/المستحق، وأكثر من وحدة المكتملة/الموجودة
   var fcell=function(u){if(!u||!u.length)return '<td class="na">—</td>';if(u.length===1){var z=u[0];return '<td class="'+PCRP.st(z.done,z.req)+'">'+(z.inf?'<i class="pinf" style="position:static;display:inline-block;margin-inline-end:3px"></i>':'')+(z.done>=z.req?'✓':f.closed&&!z.done?T('غير منجز'):z.done+' / '+z.req)+'</td>'}var d=u.filter(function(z){return !inc(z)}).length;return '<td class="'+(d===u.length?'ok':d?'part':'no')+'">'+(d===u.length?'✓ ':'')+d+' / '+u.length+'</td>'};
   var facsOf=function(x,L){var a=[];L.forEach(function(t){a=a.concat(x.fac[t]||[])});return a};
@@ -640,7 +644,7 @@ var PCRP={f:{},
    var gd=0,gt=0;g.rows.forEach(function(x){x.rooms.forEach(function(z){gt++;if(!inc(z))gd++})});
    b+='<div class="pcr-sec'+pb()+'"><h3>'+T('١. الأدوار السكنية')+(g.t?' · <span data-nt="1">'+esc(g.t)+'</span>':'')+' <small>'+F('غرف النزلاء {0} / {1} مكتملة',gd,gt)+'</small></h3><table class="pcr-t"><thead><tr><th>'+T('الدور')+'</th><th>'+T('الغرف')+'</th>'+RC.map(function(t){return '<th>'+(t==='__all'?T('المرافق'):esc(t))+'</th>'}).join('')+'<th>'+T('مكتملة')+'</th></tr></thead><tbody>'+rows.map(function(x){var zs=f.only?x.rooms.filter(inc):x.rooms,d=x.rooms.filter(function(z){return !inc(z)}).length;
     return '<tr><th data-nt="1">'+esc(x.name)+'</th><td class="pz-row">'+(zs.length?zs.map(cell).join(''):'<span class="small muted">—</span>')+'</td>'+RC.map(function(t){return rcell(x,t)}).join('')+'<td class="'+(x.rooms.length?(d===x.rooms.length?'ok':'part'):'na')+'"><b>'+(x.rooms.length?d+' / '+x.rooms.length:'—')+'</b></td></tr>'}).join('')+'</tbody></table></div>'});
-   if(G)b+='<div class="pcr-lg"><span><i class="ok"></i><b>'+T('مكتمل بأثر')+' ('+G.ok+')</b> '+T('رُشّت في موعدها ولا بلاغ بعد الرش')+'</span><span><i class="late"></i><b>'+T('متأخر')+' ('+G.late+')</b> '+F('رُشّت سابقاً وتجاوزت الدورة ({0} يوماً)',G.cyc)+'</span><span><i class="no"></i><b>'+T('لم تُرش')+' ('+G.no+')</b> '+T('لا رش مسجل للغرفة')+'</span><span><i class="again"></i><b>'+T('متكررة')+' ('+G.rep+')</b> '+T('رُشّت أكثر من مرتين أو عاد فيها البلاغ بعد الرش')+'</span><span><i class="pinf" style="position:static;display:inline-block"></i>'+T('كان فيها بلاغ إصابة')+'</span>'+(many?'<span>'+T('المرافق = المكتملة ÷ الموجودة، والناقص بالاسم في «ما لم يكتمل»')+'</span>':'')+'</div>';
+   if(G)b+='<div class="pcr-lg"><span><i class="ok"></i><b>'+T('مكتملة')+' ('+GK.ok+')</b> '+T('رُشّت بالعدد المطلوب')+'</span><span><i class="more"></i><b>'+T('رش إضافي')+' ('+GK.more+')</b> '+T('رُشّت أكثر من المطلوب')+'</span><span><i class="wait"></i><b>'+T('ضمن دورتها')+' ('+GK.wait+')</b> '+F('لم تُرش في الفترة، وآخر رش خلال {0} يوماً',G.cyc)+'</span><span><i class="fu"></i><b>'+T('تتطلب متابعة')+' ('+GK.fu+')</b> '+F('تجاوزت دورتها ({0} يوماً) أو لم تُرش قط',G.cyc)+'</span><span><i class="pinf" style="position:static;display:inline-block"></i>'+T('كان فيها بلاغ إصابة')+'</span>'+(many?'<span>'+T('المرافق = المكتملة ÷ الموجودة، والناقص بالاسم في «ما لم يكتمل»')+'</span>':'')+'</div>';
    else b+='<div class="pcr-lg"><span><i class="ok"></i>'+T('OK اكتمل نصيبها الشهري')+'</span><span><i class="part"></i>'+T('ناقص')+'</span><span><i class="no"></i>'+(f.closed?T('غير منجز: لم تُرش خلال الشهر'):T('✗ لم تُرش'))+'</span><span><i class="pinf" style="position:static;display:inline-block"></i>'+T('كان فيها بلاغ إصابة')+'</span>'+(many?'<span>'+T('المرافق = المكتملة ÷ الموجودة، والناقص بالاسم في «ما لم يكتمل»')+'</span>':'')+'</div>'}
   // ٢. الأدوار الخدمية: الدور × نوع المرفق (وغرفة نزلاء في دور خدمي عمود «غرف»)
   var svc=fl.filter(function(x){return x.svc}),hasR=svc.some(function(x){return x.rooms.length}),SC=(hasR?['__rooms']:[]).concat(ST);
@@ -956,9 +960,9 @@ var TM={f:{},r:null,
 .pcr-t td{text-align:center;padding:5px 4px;border-radius:6px;font-weight:600;background:var(--bg)}.pcr-t td.ok{background:#DDEEDF;color:#2F6B3A}.pcr-t td.part{background:#F4E3C3;color:#8A5A12}.pcr-t td.no{background:#F6D6D2;color:#9B2C20}.pcr-t td.na{color:var(--muted);font-weight:400}.pcr-t tr.tot td{border-top:2px solid var(--navy)}.pcr-t tr.tot small{display:block;font-size:10px;font-weight:400}
 .pcr-l td{text-align:start;font-weight:400}
 .pcr-t td.pz-row{background:none;text-align:start;padding:2px}
-.pz{position:relative;display:inline-block;min-width:44px;margin:1px;padding:3px 2px;border-radius:6px;text-align:center;font-size:11px;line-height:1.25;vertical-align:top}.pz b{display:block;font-size:11px}.pz small{display:block;font-size:9px;font-weight:600}.pz.ok{background:#DDEEDF;color:#2F6B3A}.pz.part{background:#F4E3C3;color:#8A5A12}.pz.no{background:#F6D6D2;color:#9B2C20}.pz.late{background:#F7EBB5;color:#7A6200}.pz.again{background:#F9D9BC;color:#9A4A0B}
+.pz{position:relative;display:inline-block;min-width:44px;margin:1px;padding:3px 2px;border-radius:6px;text-align:center;font-size:11px;line-height:1.25;vertical-align:top}.pz b{display:block;font-size:11px}.pz small{display:block;font-size:9px;font-weight:600}.pz.ok{background:#DDEEDF;color:#2F6B3A}.pz.part{background:#F4E3C3;color:#8A5A12}.pz.no{background:#F6D6D2;color:#9B2C20}.pz.late{background:#F7EBB5;color:#7A6200}.pz.again{background:#F9D9BC;color:#9A4A0B}.pz.more{background:#2F6B3A;color:#fff}.pz.wait{background:#F7EBB5;color:#7A6200}.pz.fu{background:#F6D6D2;color:#9B2C20}
 .pinf{position:absolute;top:2px;inset-inline-end:2px;width:7px;height:7px;border-radius:50%;background:#C0392B}
-.pcr-lg{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted);margin-top:4px}.pcr-lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:4px;vertical-align:-1px}.pcr-lg i.ok{background:#DDEEDF}.pcr-lg i.part{background:#F4E3C3}.pcr-lg i.no{background:#F6D6D2}.pcr-lg i.late{background:#F7EBB5}.pcr-lg i.again{background:#F9D9BC}
+.pcr-lg{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted);margin-top:4px}.pcr-lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:4px;vertical-align:-1px}.pcr-lg i.ok{background:#DDEEDF}.pcr-lg i.part{background:#F4E3C3}.pcr-lg i.no{background:#F6D6D2}.pcr-lg i.late{background:#F7EBB5}.pcr-lg i.again{background:#F9D9BC}.pcr-lg i.more{background:#2F6B3A}.pcr-lg i.wait{background:#F7EBB5}.pcr-lg i.fu{background:#F6D6D2}
 @media print{.pcr .pb{break-before:page}}
 .zc.prio{background:var(--st-ready);color:#fff}.mc-prio{padding:10px 14px}.mc-prio.on{border-color:var(--st-ready)}
 .mc-ban{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}.mc-ban>div{border:1px solid var(--bd);border-inline-start:4px solid var(--gold);border-radius:10px;padding:8px 10px}.mc-ban span{display:block;font-size:12px;color:var(--muted)}.mc-ban b{font-size:20px;color:var(--navy)}.mc-ban small{display:block;font-size:11px;color:var(--ink2)}
