@@ -940,6 +940,17 @@ t('المكافحة: دورية لكل نوع مرفق، بلاغ المشرف،
   run(`apiPestLog('${LP.token}', { hotel_id: '${HID}', zones: ['${room.id}'], kind: 'inspect', finding: 'none' })`);
   eq(run(`Db.all('PestLogs').slice(-1)[0].by_name`), 'أبو فهد (قائد الفريق)');
   eq(run(`apiPestLog('${wt}', { hotel_id: '${HID}', zones: ['${room.id}', '${kitchen.id}'], kind: 'inspect', finding: 'none' })`).result.flags >= 0, true);
+  // منع التكرار: المنطقة نفسها بالنوع نفسه في اليوم نفسه لا تُسجَّل، ويُسجَّل غيرها، وبلاغ إصابة بعد الرش يسمح برشة ثانية
+  const z3 = zones.find(z => z.name === '711' || (z.id !== room.id && z.id !== kitchen.id && !z.fac));
+  const d1 = run(`apiPestLog('${ct}', { hotel_id: '${HID}', zones: ['${room.id}', '${z3.id}'], kind: 'spray', pests: ['صراصير'], material: 'جل', finding: 'none' })`).result;
+  eq(d1.saved, 1); eq(d1.dups.length, 1); eq(d1.dups[0].n, room.name);
+  throws(`apiPestLog('${ct}', { hotel_id: '${HID}', zones: ['${room.id}', '${z3.id}'], kind: 'spray', pests: ['صراصير'], material: 'جل', finding: 'none' })`, 'رُشّت اليوم');
+  run(`var t0=Date.now();while(Date.now()<t0+3){} apiPestFlag('${supTok}', { hotel_id: '${HID}', zone: '${z3.id}', kind: 'infest', pests: ['صراصير'] })`);
+  eq(run(`apiPestLog('${ct}', { hotel_id: '${HID}', zones: ['${z3.id}'], kind: 'spray', pests: ['صراصير'], material: 'جل', finding: 'light' })`).result.saved, 1);
+  // التكرار السابق يُوسم بالترقية (dupScan) فلا يُحسب، ولا يُحذف
+  run(`Db.insert('PestLogs', { hotel_id: '${HID}', con_id: Db.all('PestLogs').slice(-1)[0].con_id, zones: '${room.id}', kind: 'spray', material: 'جل', finding: 'none', at: new Date() })`);
+  const sc = run(`Ops.dupScan('${HID}')`), lid = run(`Db.all('PestLogs').slice(-1)[0].log_id`);
+  eq((sc[lid] || []).join(), room.id);
 });
 
 t('التقييم الدوري: يصدره المختص لفترة يختارها، ويُحفظ بدرجته وقراره ويظهر في التقارير', () => {
@@ -957,7 +968,7 @@ t('التقييم الدوري: يصدره المختص لفترة يختاره�
   eq(run(`apiEngBoot('${engTok}')`).evals.length, 1);
   eq(run(`apiConBoot('${acTok}')`).evals.length, 1);
   const pc = run(`Db.find('Contractors', c => c.type === 'pc').con_id`);
-  const pp = run(`apiEvalPreview('${mgrTok}', '${pc}', '${from}', '${today}')`); eq(pp.X.flags, 2); eq(pp.X.open, 0);
+  const pp = run(`apiEvalPreview('${mgrTok}', '${pc}', '${from}', '${today}')`); eq(pp.X.flags, 3); eq(pp.X.open, 0);
 });
 
 t('سليم: يسجّل المتعهد ما فحصه، ويُحسب داخلياً في موثوقية البلاغات لا على المتعهد', () => {

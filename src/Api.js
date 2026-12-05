@@ -198,6 +198,10 @@ function upgradeSchema_() {
   if (Number(Db.setting('schema_version')) < 47) {
     Db.all('Users', function (u) { return u.role === 'supmgr' && !u.temp_until; }).forEach(function (u) { Db.update('Users', u.user_id, { secret_hash: '', salt: '', must_change: true }); });
   }
+  // v57: وسم التكرار السابق في معالجات المكافحة (المنطقة نفسها بالنوع نفسه في اليوم نفسه) فلا يُحسب، ولا يُحذف شيء
+  if (Number(Db.setting('schema_version')) < 57) {
+    try { Db.all('Hotels').forEach(function (h) { var o = Ops.dupScan(h.hotel_id); Object.keys(o).forEach(function (id) { if (id !== '__pend') Db.update('PestLogs', id, { dup_zones: o[id].join(',') }); }); }); } catch (e) { }
+  }
   // v56: العمليات في الفترة بنوعها في ملخص المؤشرات (kr/kc/open/stopped): إعادة الحساب
   if (Number(Db.setting('schema_version')) < 56) { try { Kpi.rebuild(); } catch (e) { } }
   // v37: خدمات التكييف صارت لكل عقد (كانت قائمة عامة واحدة): تُنسخ القائمة الحالية لكل عقد تكييف بلا خدمات

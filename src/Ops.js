@@ -159,7 +159,22 @@ var Ops = (function () {
     return pick.length;
   }
   /** المناطق المقبولة من معالجة (بعد الرفض الكلي أو الجزئي) */
-  function okZones_(l) { if (l.status === 'rejected') return []; var rz = csv(l.rej_zones); return csv(l.zones).filter(function (z) { return rz.indexOf(z) === -1; }); }
+  function okZones_(l) { if (l.status === 'rejected') return []; var rz = csv(l.rej_zones).concat(csv(l.dup_zones)); return csv(l.zones).filter(function (z) { return rz.indexOf(z) === -1; }); }
+  /** منع التكرار (قرار صاحب المشروع 5 ديسمبر): المنطقة نفسها بالنوع نفسه في اليوم نفسه = مكررة، إلا إن فُتح عليها بلاغ إصابة بعد المعالجة الأولى.
+   *  logs: معالجات الفندق مرتبة زمنياً؛ يعيد لكل معالجة مناطقها المكررة {log_id: [zones]} ولآخر طلب (pend) مناطقه المكررة ووقت أولها */
+  function dupScan_(hotelId, pend) {
+    var day = function (t) { return Utilities.formatDate(new Date(t), TZ, 'yyyy-MM-dd'); }, first = {}, out = {};
+    var inf = {}; Db.all('PestFlags', function (f) { return f.hotel_id === hotelId && f.kind === 'infest'; }).forEach(function (f) { (inf[f.zone] = inf[f.zone] || []).push(ms(f.created_at)); });
+    var hit = function (z, kind, t) { var k = kind + '|' + z + '|' + day(t), a = first[k]; if (a == null) return null; return (inf[z] || []).some(function (x) { return x > a && x <= t; }) ? null : a; };
+    var logs = Db.all('PestLogs', function (l) { return l.hotel_id === hotelId && (l.kind === 'spray' || l.kind === 'inspect') && l.status !== 'rejected'; }).sort(function (a, b) { return ms(a.at) - ms(b.at); });
+    logs.forEach(function (l) {
+      var t = ms(l.at), rz = csv(l.rej_zones), d = [];
+      csv(l.zones).forEach(function (z) { if (rz.indexOf(z) !== -1) return; var a = hit(z, l.kind, t); if (a != null) d.push(z); else first[l.kind + '|' + z + '|' + day(t)] = t; });
+      if (d.length) out[l.log_id] = d;
+    });
+    if (pend) { var t = Date.now(), r = []; pend.zones.forEach(function (z) { var a = hit(z, pend.kind, t); if (a != null) r.push({ z: z, at: a }); }); out.__pend = r; }
+    return out;
+  }
 
   // ───────── رضا الإشراف الشهري (النفايات والمكافحة) وتقرير المكافحة الشهري ─────────
   function prevMonth_() { var d = new Date(); return Utilities.formatDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 864e5), TZ, 'yyyy-MM'); }
@@ -363,7 +378,7 @@ var Ops = (function () {
     return Db.all('PestLogs', function (l) { return hotelIds.indexOf(l.hotel_id) !== -1 && ms(l.at) >= sinceMs; }).map(function (l) {
       return { id: l.log_id, hotel_id: l.hotel_id, kind: l.kind, zoneIds: csv(l.zones), zones: csv(l.zones).map(function (z) { return zones[z] || z; }), pests: csv(l.pests), material: l.material || '',
         finding: l.finding || '', note: l.note || '', by: l.by_name, at: ms(l.at), trap: l.trap_id || '', flags: csv(l.flags_closed).length,
-        status: l.status || '', rejZones: csv(l.rej_zones), rejBy: l.rej_by || '', rejAt: ms(l.rej_at) || null, reason: l.rej_reason || '' };
+        status: l.status || '', rejZones: csv(l.rej_zones), dupZones: csv(l.dup_zones), rejBy: l.rej_by || '', rejAt: ms(l.rej_at) || null, reason: l.rej_reason || '' };
     }).sort(function (a, b) { return b.at - a.at; });
   }
 
@@ -478,6 +493,12 @@ var Ops = (function () {
     var mats = (Array.isArray(d.material) ? d.material : String(d.material || '').split(',')).map(function (x) { return String(x).trim(); }).filter(String);
     if (d.kind === 'spray' && !mats.length) throw new Error('اختر المادة المستخدمة.');
     var t = new Date();
+    // منع التكرار: يُسجَّل غير المكرر، ويعود المكرر بأسمائه ووقت معالجته الأولى
+    var dz = dupScan_(hotelId, { zones: d.zones, kind: d.kind }).__pend, dset = dz.map(function (x) { return x.z; });
+    var keep = d.zones.filter(function (z) { return dset.indexOf(z) === -1; });
+    var nm = function (z) { var r = Db.get('Rooms', z); return r ? String(r.number) : z; }, dups = dz.map(function (x) { return { n: nm(x.z), at: x.at }; });
+    if (!keep.length) throw new Error(d.kind === 'spray' ? 'كل المناطق المحددة رُشّت اليوم، ولم يُسجَّل شيء.' : 'كل المناطق المحددة فُحصت اليوم، ولم يُسجَّل شيء.');
+    d.zones = keep;
     // يُنجز: بلاغات «متاحة للرش» بالرش، وبلاغات الإصابة بأي معالجة
     var closed = Db.all('PestFlags', function (f) { return f.hotel_id === hotelId && f.status === 'open' && d.zones.indexOf(f.zone) !== -1 && (f.kind === 'infest' || d.kind === 'spray'); });
     var rec = Db.insert('PestLogs', {
@@ -488,7 +509,7 @@ var Ops = (function () {
     closed.forEach(function (f) { Db.update('PestFlags', f.flag_id, { status: 'done', done_at: t, done_log: rec.log_id }); });
     // بنود جديدة (آفة أو مادة): تعمل فوراً وتنتظر اعتماد المشرف
     var added = addPending_('pest', d.pests, con.name) + addPending_('material', mats, con.name);
-    return { id: rec.log_id, flags: closed.length, added: added };
+    return { id: rec.log_id, flags: closed.length, added: added, saved: keep.length, dups: dups };
   }
 
   /** المصائد. place {hotel_id, zone, kind, every_days} · check {trap_id, result, note} · remove {trap_id} */
@@ -680,7 +701,7 @@ var Ops = (function () {
       N.flagresp = due.length; N.ontime = expS; N.traps = tExp;
       var allL = Db.all('PestLogs', function (l) { return l.con_id === con.con_id && hotelIds.indexOf(l.hotel_id) !== -1 && inR(l.at); });
       // الموثوقية لكل منطقة في المعالجة: المرفوض جزئياً يُحسب بمناطقه
-      var zAll = 0, zOk = 0; allL.forEach(function (l) { var n = l.kind === 'trap' ? 1 : (csv(l.zones).length || 1); zAll += n; zOk += l.kind === 'trap' ? (l.status === 'rejected' ? 0 : 1) : okZones_(l).length; });
+      var zAll = 0, zOk = 0; allL.forEach(function (l) { var n = l.kind === 'trap' ? 1 : (Math.max(0, csv(l.zones).length - csv(l.dup_zones).length) || (csv(l.dup_zones).length ? 0 : 1)); zAll += n; zOk += l.kind === 'trap' ? (l.status === 'rejected' ? 0 : 1) : okZones_(l).length; });
       V.logsOk = zAll ? pct_(zOk, zAll) : null; N.logsOk = zAll;
       // الجاهزية: المعالجات بلا إجراء تصحيحي
       var caLog = {}; Db.all('CorrectiveActions', function (c) { return c.con_id === con.con_id && c.log_id; }).forEach(function (c) { caLog[c.log_id] = 1; });
@@ -896,7 +917,7 @@ var Ops = (function () {
   }
 
   return {
-    statement: statement, completion: completion, trapReport: trapReport, pcReject: pcReject, pcCA: pcCA, cancelMany: cancelMany, team: team, setTeam: setTeam, pestMsg: pestMsg, pestMsgDone: pestMsgDone, pestMsgs: pestMsgs, CASE_TYPES: CASE_TYPES, expireReady: expireReady, ratesDue: ratesDue, rate: rate, reportsDue: reportsDue, pcReport: pcReport, geoCheck: geoCheck, parseGeo: parseGeo, hasGeo: hasGeo_, supHotels: supHotels,
+    statement: statement, dupScan: dupScan_, completion: completion, trapReport: trapReport, pcReject: pcReject, pcCA: pcCA, cancelMany: cancelMany, team: team, setTeam: setTeam, pestMsg: pestMsg, pestMsgDone: pestMsgDone, pestMsgs: pestMsgs, CASE_TYPES: CASE_TYPES, expireReady: expireReady, ratesDue: ratesDue, rate: rate, reportsDue: reportsDue, pcReport: pcReport, geoCheck: geoCheck, parseGeo: parseGeo, hasGeo: hasGeo_, supHotels: supHotels,
     waLogin: waLogin, waBoot: waBoot, waSubmit: waSubmit, waVisits: waVisits, waReject: waReject, waContract: waContract,
     pestBoot: pestBoot, pestState: pestState, quotas: quotas, schedule: schedule, flag: flag, reqFlag: reqFlag, cancelFlag: cancelFlag, log: log, trap: trap, saveSchedule: saveSchedule, setZoneType: setZoneType,
     metrics: metrics, evalPreview: evalPreview, evalIssue: evalIssue, evalList: evalList, canEval: canEval_, FIND: FIND, TRAP_KINDS: TRAP_KINDS
