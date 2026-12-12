@@ -5,14 +5,14 @@
  */
 var Plans = (function () {
   var TZ = 'Asia/Riyadh', DAY = 864e5;
-  function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+  function today_() { return rdate_(new Date(), 'yyyy-MM-dd'); }
   function view_(p) {
-    var d = p.day instanceof Date ? Utilities.formatDate(p.day, TZ, 'yyyy-MM-dd') : String(p.day || '').slice(0, 10);
+    var d = p.day instanceof Date ? rdate_(p.day, 'yyyy-MM-dd') : String(p.day || '').slice(0, 10);
     return { id: p.plan_id, type: p.type, con: p.con_id, day: d, time: String(p.time || ''), units: String(p.units || '').split('، ').filter(String), note: p.note || '', by: p.by || '', at: Orders.ms(p.at) };
   }
   /** القائمة في فندق: من 40 يوماً مضت فصاعداً (غير الملغاة) */
   function list(hotelId, type) {
-    var from = Utilities.formatDate(new Date(Date.now() - 40 * DAY), TZ, 'yyyy-MM-dd');
+    var from = rdate_(new Date(Date.now() - 40 * DAY), 'yyyy-MM-dd');
     return Db.all('PmPlans', function (p) { return p.hotel_id === hotelId && p.status !== 'cancelled' && (!type || p.type === type); }).map(view_)
       .filter(function (p) { return p.day >= from; }).sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
   }

@@ -32,7 +32,7 @@ var Stops = (function () {
     if (type !== 'el' && type !== 'sf') return;
     split_(equip).forEach(function (u) {
       var r = current_(hotelId, type, u); if (!r) return;
-      var since = Utilities.formatDate(new Date(ms(r.from_at)), 'Asia/Riyadh', 'dd/MM HH:mm');
+      var since = rdate_(new Date(ms(r.from_at)), 'dd/MM HH:mm');
       throw new Error(u + ' ' + ST[r.st] + ' منذ ' + since + (r.reason ? ' (' + r.reason + ')' : '') + '، ولا يُقبل بلاغ عليه الآن. يعود بعد ' + (r.st === 'pm' ? 'إتمام الصيانة الدورية' : 'إعادته للعمل') + '.');
     });
   }

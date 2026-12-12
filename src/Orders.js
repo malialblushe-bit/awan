@@ -34,7 +34,7 @@ var Orders = (function () {
     return h;
   }
 
-  function dayStr_(d) { return Utilities.formatDate(d, 'Asia/Riyadh', 'yyyy-MM-dd'); }
+  function dayStr_(d) { return rdate_(d, 'yyyy-MM-dd'); }
 
   function activeContract(hotelId, type, conId) {
     var today = dayStr_(now_());
@@ -783,7 +783,7 @@ var Orders = (function () {
   /** يضيف التوصيف الجديد إلى الطلب السابق باسم الرافع ووقته (والاحتجاز يرفعه طارئاً)، ولا يُنشئ طلباً */
   function addToDup(o, who, symptom, desc, trapped, photos, sev, equip) {
     var txt = [String(symptom || '').trim(), String(desc || '').trim()].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' · ');
-    var patch = {}, t = now_(), when = Utilities.formatDate(t, 'Asia/Riyadh', 'dd/MM HH:mm'), prev = String(o.description || '').trim();
+    var patch = {}, t = now_(), when = rdate_(t, 'dd/MM HH:mm'), prev = String(o.description || '').trim();
     // كل تكرار يُسجَّل تذكيراً على الطلب نفسه (قرار صاحب المشروع 29 نوفمبر): التوصيف الجديد «➕»، والنص نفسه «🔔 تذكير»
     var isNew = txt && String(o.symptom || '') !== txt && prev.indexOf(txt) === -1;
     patch.description = (prev ? prev + '\n' : '') + (isNew ? '➕ ' + when + ' · ' + who + ': ' + txt : '🔔 تذكير · ' + when + ' · ' + who);
@@ -831,7 +831,7 @@ var Orders = (function () {
   /** بيانات أمر عمل المشروع للطباعة: المدة من عقد المشروع، والطالب والمُصدِر بوظيفتيهما */
   function pjInfo_(R, o, forCon) {
     var c = null; for (var i = 0; i < R.contracts.length; i++) if (R.contracts[i].contract_id === o.equip) { c = R.contracts[i]; break; }
-    var d = function (x) { return x ? Utilities.formatDate(new Date(x), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
+    var d = function (x) { return x ? rdate_(new Date(x), 'yyyy-MM-dd') : ''; };
     var docs = parse_(o.docs, []).filter(function (x) { return !forCon || x.v; });
     return { from: c ? d(c.start) : '', to: c ? d(c.end) : '', req_title: o.req_title || '', by: o.issued_by || '', by_title: o.issued_title || '',
       terms: parse_(o.terms, []), supply: o.supply || '', mats: parse_(o.mats, []), tools: parse_(o.tools, []), docs: docs,

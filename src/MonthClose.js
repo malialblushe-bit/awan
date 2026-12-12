@@ -9,14 +9,14 @@
 var MonthClose = (function () {
   var TZ = 'Asia/Riyadh', CHUNK = 40000, TYPES = ['pc', 'el'], DAY = 864e5, EL_GRACE = 7;
   function ms(d) { return Orders.ms(d); }
-  function curMonth_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM'); }
+  function curMonth_() { return rdate_(new Date(), 'yyyy-MM'); }
   function bounds_(month) {
     var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     return { from: month + '-01', to: month + '-' + (last < 10 ? '0' : '') + last,
       a: new Date(month + '-01T00:00:00+03:00').getTime(), b: new Date(month + '-' + (last < 10 ? '0' : '') + last + 'T23:59:59+03:00').getTime() };
   }
   function prevMonth_(month) { var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)) - 2; var d = new Date(Date.UTC(y, m, 1)); return d.toISOString().slice(0, 7); }
-  function mon_(v) { if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM'); return String(v || '').replace(/^'/, '').slice(0, 7); }
+  function mon_(v) { if (v instanceof Date) return rdate_(v, 'yyyy-MM'); return String(v || '').replace(/^'/, '').slice(0, 7); }
   function rows_(type, con, hid, month) {
     return Db.all('MonthCloses', function (r) { return r.type === type && r.con_id === con && r.hotel_id === hid && mon_(r.month) === month; })
       .sort(function (x, y) { return Number(x.part) - Number(y.part); });
@@ -96,9 +96,9 @@ var MonthClose = (function () {
     els.forEach(function (x) { var h = SH[x.name] || { pm: 0, op: 0 }; x.pmH = Math.round(h.pm * 10) / 10; x.opH = Math.round(h.op * 10) / 10; stopH.pm += h.pm; stopH.op += h.op; });
     stopH.pm = Math.round(stopH.pm * 10) / 10; stopH.op = Math.round(stopH.op * 10) / 10;
     // جدول الزيارات مقابل التنفيذ: أقرب زيارة من اليوم السابق للموعد فصاعداً شملت أحد مصاعده
-    var vis = []; els.forEach(function (x) { x.visits.forEach(function (v) { vis.push({ at: v.at, u: x.name, day: Utilities.formatDate(new Date(v.at), TZ, 'yyyy-MM-dd') }); }); });
+    var vis = []; els.forEach(function (x) { x.visits.forEach(function (v) { vis.push({ at: v.at, u: x.name, day: rdate_(new Date(v.at), 'yyyy-MM-dd') }); }); });
     var plans = Plans.inMonth(hid, 'el', month).map(function (p) {
-      var p0 = Utilities.formatDate(new Date(new Date(p.day + 'T12:00:00+03:00').getTime() - DAY), TZ, 'yyyy-MM-dd');
+      var p0 = rdate_(new Date(new Date(p.day + 'T12:00:00+03:00').getTime() - DAY), 'yyyy-MM-dd');
       var hit = vis.filter(function (v) { return v.day >= p0 && (!p.units.length || p.units.indexOf(v.u) !== -1); }).sort(function (a, b) { return a.at - b.at; })[0];
       var late = hit ? Math.round((new Date(hit.day + 'T12:00:00+03:00') - new Date(p.day + 'T12:00:00+03:00')) / DAY) : null;
       return { day: p.day, time: p.time, units: p.units, by: p.by, done: hit ? hit.day : '', late: late };

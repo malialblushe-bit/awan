@@ -113,7 +113,7 @@ var Tickets = (function () {
   }
 
   // ───────── تقييم المتعهد لمؤسستنا (شهري) ─────────
-  function prevMonth_() { var d = new Date(); var m = Utilities.formatDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 864e5), TZ, 'yyyy-MM'); return m; }
+  function prevMonth_() { var d = new Date(); var m = rdate_(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 864e5), 'yyyy-MM'); return m; }
   /** الفنادق التي لم يقيّمها المتعهد للشهر السابق (وكان له عقد فيها) */
   function pendingOrg(conId) {
     var m = prevMonth_(), R = Orders.refs(), done = {};
@@ -135,10 +135,10 @@ var Tickets = (function () {
     Db.insert('OrgEvals', { con_id: conId, hotel_id: hotelId, month: p.month, scores: JSON.stringify(sc), note: String(note || '').trim(), by_name: byName || '', at: new Date() });
   }
   /** الشهر نصاً yyyy-MM حتى لو حوّله الجدول إلى تاريخ */
-  function mon_(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM') : String(v || '').slice(0, 7); }
+  function mon_(v) { return v instanceof Date ? rdate_(v, 'yyyy-MM') : String(v || '').slice(0, 7); }
   /** النتائج خاماً للعرض المحوري (pivot) في الواجهة: آخر 24 شهراً، مع المطلوب لنسبة الاستجابة */
   function orgResults(hotelIds) {
-    var R = Orders.refs(), from = Utilities.formatDate(new Date(Date.now() - 730 * 864e5), TZ, 'yyyy-MM'), cons = {}, hotels = {}, recs = [], months = {};
+    var R = Orders.refs(), from = rdate_(new Date(Date.now() - 730 * 864e5), 'yyyy-MM'), cons = {}, hotels = {}, recs = [], months = {};
     var use = function (c, h) { cons[c] = cons[c] || { n: (R.cons[c] || {}).name || '', t: (R.cons[c] || {}).type || '' }; hotels[h] = (R.hotels[h] || {}).name || ''; };
     Db.all('OrgEvals', function (e) { return hotelIds.indexOf(e.hotel_id) !== -1; }).forEach(function (e) {
       var m = mon_(e.month); if (m < from) return;
@@ -150,7 +150,7 @@ var Tickets = (function () {
     var exp = [], last = prevMonth_(), first = Object.keys(months).sort()[0];
     if (first) {
       for (var d = new Date(first + '-15T12:00:00+03:00'); ; d = new Date(d.getTime() + 31 * 864e5)) {
-        var m = Utilities.formatDate(d, TZ, 'yyyy-MM'); d = new Date(m + '-15T12:00:00+03:00');
+        var m = rdate_(d, 'yyyy-MM'); d = new Date(m + '-15T12:00:00+03:00');
         if (m > last) break;
         var a = new Date(m + '-01T00:00:00+03:00').getTime(), seen = {};
         R.contracts.forEach(function (c) {

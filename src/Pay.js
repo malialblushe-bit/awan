@@ -11,7 +11,7 @@ var Pay = (function () {
   var LIVE = ['submitted', 'approved', 'paid'];
 
   function ms(d) { return Orders.ms(d); }
-  function day_(t) { return t ? Utilities.formatDate(new Date(t), TZ, 'yyyy-MM-dd') : ''; }
+  function day_(t) { return t ? rdate_(new Date(t), 'yyyy-MM-dd') : ''; }
   function today_() { return day_(new Date()); }
   function isDay_(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }
   function dayV_(v) { return v instanceof Date ? day_(v) : String(v || '').slice(0, 10); }

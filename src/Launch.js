@@ -38,7 +38,7 @@ var Launch = (function () {
       users: Db.all('Users').map(function (u) { return { name: u.name, role: u.role, username: u.username }; }),
       pendingLists: Db.all('Lists', function (l) { return l.status === 'pending'; }).length
     };
-    var mf = Db.setting('measure_from'); mf = mf instanceof Date ? Utilities.formatDate(mf, 'Asia/Riyadh', 'yyyy-MM-dd') : String(mf || Kpi.LIVE_DEFAULT).slice(0, 10);
+    var mf = Db.setting('measure_from'); mf = mf instanceof Date ? rdate_(mf, 'yyyy-MM-dd') : String(mf || Kpi.LIVE_DEFAULT).slice(0, 10);
     var perf = []; try { perf = JSON.parse(PropertiesService.getScriptProperties().getProperty('PERF_LOG') || '[]'); } catch (e) { }
     return { tables: out, review: review, measureFrom: mf, perf: perf.slice().reverse(), cap: capacity(), clearCount: out.filter(function (x) { return x.kind === 'clear'; }).reduce(function (s, x) { return s + x.rows; }, 0) };
   }
@@ -96,7 +96,7 @@ var Launch = (function () {
     var sc = norm_(scope);
     if (!sc.tables.length) throw new Error('اختر جدولاً واحداً على الأقل للمسح.');
     var file = DriveApp.getFileById(Db.ss().getId());
-    var copy = file.makeCopy('أعوان — نسخة قبل الإطلاق ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'));
+    var copy = file.makeCopy('أعوان — نسخة قبل الإطلاق ' + rdate_(new Date(), 'yyyy-MM-dd HH:mm'));
     var props = PropertiesService.getScriptProperties(), done = [], X = ctx_(), part = !!scoped_(sc);
     sc.tables.forEach(function (name) {
       var rows; try { rows = Db.all(name); } catch (e) { return; }

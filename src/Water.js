@@ -15,7 +15,7 @@ var Water = (function () {
   function tonToM3_(t) { return (Number(t) || 0) * 1000 / WATER_DENSITY_KG_M3; }
 
   function ms(d) { return Orders.ms(d); }
-  function day_(t) { return t ? Utilities.formatDate(new Date(t), TZ, 'yyyy-MM-dd') : ''; }
+  function day_(t) { return t ? rdate_(new Date(t), 'yyyy-MM-dd') : ''; }
   /** تسعيرة المواسم للعقد: [{name, from, to, add: {الحجم: ريال}}] */
   function seasonOf(c) { var v = c && c.season; if (typeof v === 'string') { try { v = JSON.parse(v || '[]'); } catch (e) { v = []; } } return Array.isArray(v) ? v : []; }
   function contract(hotelId) { return Orders.activeContract(hotelId, 'wt'); }
@@ -64,7 +64,7 @@ var Water = (function () {
     var mine = Db.all('WaterLoads', function (v) { return v.con_id === con.con_id; });
     if (receipt) {
       var same = mine.filter(function (v) { return String(v.receipt_no).trim() === receipt && v.status !== 'rejected'; })[0];
-      if (same) throw new Error('رقم السند ' + receipt + ' مسجّل من قبل (' + Utilities.formatDate(new Date(same.at), TZ, 'dd/MM HH:mm') + ').');
+      if (same) throw new Error('رقم السند ' + receipt + ' مسجّل من قبل (' + rdate_(new Date(same.at), 'dd/MM HH:mm') + ').');
     }
     var now = Date.now();
     var near = mine.filter(function (v) { return v.hotel_id === h.hotel_id && v.status !== 'rejected' && now - ms(v.at) < DUP_MIN * 60000; });
@@ -92,7 +92,7 @@ var Water = (function () {
     // سلسلة الاستهلاك: [معتمد طن، معتمد عدد، معلّق طن، معلّق عدد] لكل يوم (62 يوماً) ولكل شهر (25 شهراً)
     all.forEach(function (v) {
       if (v.status === 'rejected') return;
-      var k = v.hotel_id, dd = Utilities.formatDate(new Date(v.at), TZ, 'yyyy-MM-dd'), mm = dd.slice(0, 7), ap = v.status === 'approved' ? 0 : 2, t = Number(v.size) || 0;
+      var k = v.hotel_id, dd = rdate_(new Date(v.at), 'yyyy-MM-dd'), mm = dd.slice(0, 7), ap = v.status === 'approved' ? 0 : 2, t = Number(v.size) || 0;
       ser[k] = ser[k] || { d: {}, m: {} };
       var mo = ser[k].m[mm] = ser[k].m[mm] || [0, 0, 0, 0]; mo[ap] += t; mo[ap + 1]++;
       if (ms(v.at) >= from62) { var dy = ser[k].d[dd] = ser[k].d[dd] || [0, 0, 0, 0]; dy[ap] += t; dy[ap + 1]++; }
@@ -147,7 +147,7 @@ var Water = (function () {
       return best && best.c;
     };
     var price = function (v) {
-      var c = bestOf(v), p = c ? pricesAt_(c, v.at ? Utilities.formatDate(new Date(v.at), 'Asia/Riyadh', 'yyyy-MM-dd') : '')[String(Number(v.size))] : null;
+      var c = bestOf(v), p = c ? pricesAt_(c, v.at ? rdate_(new Date(v.at), 'yyyy-MM-dd') : '')[String(Number(v.size))] : null;
       return p == null || p === '' ? null : Number(p);
     };
     // زيادة الموسم: تُحسب في الإجمالي فقط، والتفاصيل بسعر العقد الأساسي

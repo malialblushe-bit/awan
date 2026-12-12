@@ -10,7 +10,7 @@ var Kpi = (function () {
   var TZ = 'Asia/Riyadh';
   var SAT = { good: 100, ok: 50, bad: 0 };
 
-  function month_(d) { return d ? Utilities.formatDate(new Date(d), TZ, 'yyyy-MM') : ''; }
+  function month_(d) { return d ? rdate_(new Date(d), 'yyyy-MM') : ''; }
   function prevMonth_(m) {
     var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) - 1;
     if (mo === 0) { y--; mo = 12; }

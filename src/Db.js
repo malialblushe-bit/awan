@@ -7,6 +7,22 @@
  * تقليل الطلبات: كل جدول يُقرأ بعملية واحدة ويُحفظ للتنفيذ الحالي، والكتابة الجماعية بعملية واحدة.
  */
 
+/** تنسيق التاريخ بتوقيت الرياض (UTC+3 ثابت بلا توقيت صيفي) بحساب مباشر: Utilities.formatDate استدعاء لخدمة Google بطيء
+ *  داخل الحلقات (مراجعة سجل البطء 12 ديسمبر: معالجة 40 ث في تسجيل المعالجة). الأنماط غير المعروفة تذهب لـ Utilities. */
+function rdate_(d, pat) {
+  var t = d instanceof Date ? d.getTime() : new Date(d).getTime();
+  if (isNaN(t)) return Utilities.formatDate(new Date(d), 'Asia/Riyadh', pat);
+  var s = new Date(t + 108e5).toISOString();
+  switch (pat) {
+    case 'yyyy-MM-dd': return s.slice(0, 10);
+    case 'yyyy-MM': return s.slice(0, 7);
+    case 'yyyy-MM-dd HH:mm': return s.slice(0, 10) + ' ' + s.slice(11, 16);
+    case 'dd/MM HH:mm': return s.slice(8, 10) + '/' + s.slice(5, 7) + ' ' + s.slice(11, 16);
+    case 'HH:mm': return s.slice(11, 16);
+  }
+  return Utilities.formatDate(new Date(t), 'Asia/Riyadh', pat);
+}
+
 var Db = (function () {
   var memo = {};
   var ssCache = null;
@@ -148,6 +164,16 @@ var Db = (function () {
     dirty = {};
   }
   function touchedList() { return Object.keys(touched); }
+  /** تدفئة الذاكرة المؤقتة (مشغّل كل 4 ساعات، مراجعة سجل البطء 12 ديسمبر): مدتها القصوى 6 ساعات، فكان أول طلب بعد خمول الليل
+   *  يقرأ 17 جدولاً من الملف (11–12 ث). يعيد حفظ نسخة كل جدول من الذاكرة نفسها فتتجدد مدتها، ويقرأ من الملف ما انتهى فقط. */
+  function warm() {
+    var n = 0;
+    SCHEMA.forEach(function (t) {
+      if (!cached_(t.name)) return;
+      try { var cv = cacheGet_(t.name); if (cv) cachePut_(t.name, cv); else { load_(t.name); n++; } } catch (e) { }
+    });
+    return n;
+  }
 
   function toObj_(head, v) {
     var o = {};
@@ -325,5 +351,5 @@ var Db = (function () {
     bump_(table);
   }
 
-  return { ss: ss, all: all, find: find, get: get, insert: insert, insertMany: insertMany, update: update, updateWhere: updateWhere, remove: remove, rewrite: rewrite, withLock: withLock, afterLock: afterLock, setting: setting, reset: reset, refreshRef: refreshRef, cachedHead: cachedHead, bumpTables: bumpTables, prefetch: prefetch, flush: flush, touchedList: touchedList, locked: function () { return lockDepth > 0; } };
+  return { ss: ss, all: all, find: find, get: get, insert: insert, insertMany: insertMany, update: update, updateWhere: updateWhere, remove: remove, rewrite: rewrite, withLock: withLock, afterLock: afterLock, setting: setting, reset: reset, refreshRef: refreshRef, cachedHead: cachedHead, bumpTables: bumpTables, prefetch: prefetch, flush: flush, touchedList: touchedList, warm: warm, locked: function () { return lockDepth > 0; } };
 })();

@@ -6,7 +6,7 @@
 var Records = (function () {
   var TZ = 'Asia/Riyadh', DAY = 864e5;
   function ms(d) { return Orders.ms(d); }
-  function day_(t) { return t ? Utilities.formatDate(new Date(t), TZ, 'yyyy-MM-dd') : ''; }
+  function day_(t) { return t ? rdate_(new Date(t), 'yyyy-MM-dd') : ''; }
   function parse_(v, def) { if (v && typeof v === 'object') return v; try { return JSON.parse(v || ''); } catch (e) { return def; } }
   function hit_(equip, name) { return String(equip || '').split('، ').indexOf(name) !== -1; }
   var OUT_ = { fix: 'تم الإصلاح', ok: 'سليم', visit: 'زيارة', diag: 'يحتاج قطعة', report: 'تقرير فني', pm: 'صيانة دورية', lead: 'إلى قائد الفريق' };

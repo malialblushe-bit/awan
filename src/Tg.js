@@ -25,7 +25,7 @@ var Tg = (function () {
   }
 
   function esc_(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
-  function hm_(d) { return d ? Utilities.formatDate(new Date(d), TZ, 'HH:mm') : ''; }
+  function hm_(d) { return d ? rdate_(new Date(d), 'HH:mm') : ''; }
 
   /** نص الرسالة بحالتها الحالية */
   function text_(o) {

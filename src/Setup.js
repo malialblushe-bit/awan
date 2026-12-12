@@ -118,6 +118,9 @@ function done_(title, report) {
 }
 
 /** ليلياً: العمليات المغلقة أو المرفوضة منذ أكثر من ARCHIVE_DAYS تنتقل للأرشيف (ما عدا سداد معلّق) */
+/** تدفئة الذاكرة المؤقتة كل 4 ساعات (Db.warm) */
+function warmAwan() { try { Db.warm(); } catch (e) { } }
+
 function archiveAwan() {
   try { Launch.capAlert(); } catch (e) { }
   try { Db.withLock(function () { Ops.expireReady(); }); } catch (e) { }
@@ -141,6 +144,11 @@ function archiveAwan() {
 /** المشغّلات الدائمة (مرة واحدة): الأرشفة الليلية */
 function ensureTriggers_() {
   var p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('TRIG_WARM')) {
+    var hw = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction && t.getHandlerFunction() === 'warmAwan'; });
+    if (!hw) ScriptApp.newTrigger('warmAwan').timeBased().everyHours(4).create();
+    p.setProperty('TRIG_WARM', '1');
+  }
   if (p.getProperty('TRIG_ARCHIVE')) return;
   var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction && t.getHandlerFunction() === 'archiveAwan'; });
   if (!has) ScriptApp.newTrigger('archiveAwan').timeBased().everyDays(1).atHour(3).create();

@@ -159,7 +159,7 @@ const ctx = {
   MailApp: { sendEmail: (to, subj, body) => { sentMail.push({ to, subj, body }); } },
   Session: { getEffectiveUser: () => ({ getEmail: () => 'nawazimai@gmail.com' }) },
   LockService: { getScriptLock: () => ({ tryLock: () => { lockStat.held = true; return true; }, releaseLock: () => { lockStat.held = false; } }) },
-  ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }), getProjectTriggers: () => triggers, deleteTrigger: () => {}, newTrigger: (fn) => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => { triggers.push({ getHandlerFunction: () => fn }); } }), everyDays: () => ({ atHour: () => ({ create: () => { triggers.push({ getHandlerFunction: () => fn }); } }) }), onMonthDay: () => ({ atHour: () => ({ create: () => {} }) }) }) }) },
+  ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }), getProjectTriggers: () => triggers, deleteTrigger: () => {}, newTrigger: (fn) => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => { triggers.push({ getHandlerFunction: () => fn }); } }), everyHours: () => ({ create: () => { triggers.push({ getHandlerFunction: () => fn }); } }), everyDays: () => ({ atHour: () => ({ create: () => { triggers.push({ getHandlerFunction: () => fn }); } }) }), onMonthDay: () => ({ atHour: () => ({ create: () => {} }) }) }) }) },
   UrlFetchApp: { getRequest: () => ({}), fetch: (url, o) => { const m = url.split('/').pop(), p = JSON.parse(o.payload || '{}'); tgCalls.push({ m, p }); const r = tgReply[m] ? tgReply[m](p) : { ok: true, result: { message_id: 500 + tgCalls.length } }; return { getContentText: () => JSON.stringify(r) }; } }
 };
 vm.createContext(ctx);
@@ -2163,6 +2163,13 @@ t('كشف المطابقة الفنية: المؤشرات الرئيسة وال�
   eq(r.con.type, 'ac'); eq(typeof r.t.total, 'number'); eq(r.t.closed >= 1, true); eq(Array.isArray(r.hlist), true);
   eq(JSON.stringify(r).indexOf('"price"'), -1);
   throws(`apiTechMatch('${engTok}', '${con.con_id}', 'all', '2026-12-05', '2026-12-01')`, 'الفترة');
+});
+
+t('السرعة: rdate_ بتوقيت الرياض، وتدفئة الذاكرة المؤقتة ومشغّلها', () => {
+  eq(run("rdate_('2026-12-11T21:30:00Z', 'yyyy-MM-dd')"), '2026-12-12'); eq(run("rdate_('2026-12-31T22:59:00Z', 'yyyy-MM')"), '2027-01');
+  eq(run("rdate_(new Date('2026-03-05T06:07:00Z'), 'dd/MM HH:mm')"), '05/03 09:07'); eq(run("rdate_('2026-03-05T06:07:00Z', 'yyyy-MM-dd HH:mm')"), '2026-03-05 09:07');
+  eq(run('Db.reset(); Db.warm() >= 0'), true, 'التدفئة');
+  eq(run("ensureTriggers_(); ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'warmAwan'; })"), true, 'مشغّل التدفئة');
 });
 
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {

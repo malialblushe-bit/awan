@@ -349,10 +349,10 @@ function conBoot_raw(s) {
   archive.sort(function (a, b) { return b.closed - a.closed; });
 
   // أرقام سريعة من نفس البيانات المقروءة
-  var today = Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd');
+  var today = rdate_(new Date(), 'yyyy-MM-dd');
   var month = today.slice(0, 7);
-  var doneToday = mine.filter(function (o) { return o.submitted_at && Utilities.formatDate(new Date(o.submitted_at), 'Asia/Riyadh', 'yyyy-MM-dd') === today; }).length;
-  var resp = mine.filter(function (o) { return o.arrived_at && o.assigned_at && Utilities.formatDate(new Date(o.assigned_at), 'Asia/Riyadh', 'yyyy-MM') === month; })
+  var doneToday = mine.filter(function (o) { return o.submitted_at && rdate_(new Date(o.submitted_at), 'yyyy-MM-dd') === today; }).length;
+  var resp = mine.filter(function (o) { return o.arrived_at && o.assigned_at && rdate_(new Date(o.assigned_at), 'yyyy-MM') === month; })
     .map(function (o) { return Math.max(0, (Orders.ms(o.arrived_at) - Orders.ms(o.assigned_at)) / 60000); });
   var hotels = {};
   R.contracts.filter(function (c) { return c.con_id === s.id; }).forEach(function (c) {
@@ -529,8 +529,8 @@ function engBoot_raw(s) {
     return Orders.OPEN.indexOf(o.status) !== -1 || (Orders.ms(o.closed_at) || 0) >= since;
   }).map(function (o) { return Orders.view(R, o, false); });
   orders.sort(function (a, b) { return (b.trapped - a.trapped) || (b.created - a.created); });
-  var today = Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd');
-  var dayOf = function (t) { return t ? Utilities.formatDate(new Date(t), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
+  var today = rdate_(new Date(), 'yyyy-MM-dd');
+  var dayOf = function (t) { return t ? rdate_(new Date(t), 'yyyy-MM-dd') : ''; };
   return {
     me: { name: me.name, role: s.role, lang: me.lang || 'ar', email: me.email || '' },
     mods: modsFor_(s),
@@ -610,7 +610,7 @@ function apiEngUnitStop(token, hotelId, kind, units, st, reason, note, until) {
 function apiOpsMonth(token, month) {
   var s = Auth.need(token, STAFF_ROLES), my = scopeHotels_(s, Orders.refs());
   if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('اختر الشهر.');
-  var a = new Date(month + '-01T00:00:00+03:00').getTime(), nx = new Date(a + 32 * 864e5), b = new Date(Utilities.formatDate(nx, 'Asia/Riyadh', 'yyyy-MM') + '-01T00:00:00+03:00').getTime();
+  var a = new Date(month + '-01T00:00:00+03:00').getTime(), nx = new Date(a + 32 * 864e5), b = new Date(rdate_(nx, 'yyyy-MM') + '-01T00:00:00+03:00').getTime();
   var pick = function (o) { return my.indexOf(o.hotel_id) !== -1 && ['ac', 'el', 'sf'].indexOf(o.type) !== -1 && o.kind !== 'periodic' && o.kind !== 'report'; };
   var L = Db.all('WorkOrders', pick); if (a < Date.now() - 60 * 864e5) L = L.concat(Db.all('WorkOrdersArchive', pick));
   var R = {}, k = function (o) { var x = o.hotel_id + '|' + o.type; return R[x] = R[x] || { h: o.hotel_id, t: o.type, r: 0, c: 0, x: 0 }; };
@@ -867,7 +867,7 @@ function apiTechMatch(token, conId, hotelId, from, to) {
   var hlist = scope.map(function (h) { return { id: h, name: (R.hotels[h] || {}).name || h }; });
   if (hotelId && hotelId !== 'all') scope = scope.filter(function (h) { return h === hotelId; });
   if (!scope.length) throw new Error('لا فنادق لهذا المتعهد ضمن نطاقك.');
-  var day = function (t) { return t ? Utilities.formatDate(new Date(t), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
+  var day = function (t) { return t ? rdate_(new Date(t), 'yyyy-MM-dd') : ''; };
   var m = Ops.metrics(con, scope, from, to);
   // الفترة السابقة المساوية
   var a0 = new Date(from + 'T12:00:00Z').getTime(), n = Math.round((new Date(to + 'T12:00:00Z').getTime() - a0) / 864e5) + 1;
@@ -955,7 +955,7 @@ function svcResolver_() {
   return function (a) { var n = svcNorm_(a); return al[n] || mg[n] || a; };
 }
 function statementCore_(scope, conId, from, to) {
-  var dayOf = function (t) { return t ? Utilities.formatDate(new Date(t), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
+  var dayOf = function (t) { return t ? rdate_(new Date(t), 'yyyy-MM-dd') : ''; };
   var R = Orders.refs();
   var con = R.cons[conId];
   if (!con) throw new Error('المتعهد غير موجود.');
@@ -1037,7 +1037,7 @@ function apiSetLang(token, lang) {
 /** part = 'con': بعد إجراءات العقود والمتعهدين يعود قسم المتعهدين وحده (رد خفيف)، والواجهة تدمجه بما عندها */
 function admBoot_(part) {
   var R = Orders.refs();
-  var today = Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy-MM-dd');
+  var today = rdate_(new Date(), 'yyyy-MM-dd');
   return {
     __part: part || '',
     webUrl: webUrl_(),
@@ -1065,15 +1065,15 @@ function admBoot_(part) {
       return {
         id: c.con_id, name: c.name, type: c.type, phone: String(c.phone || ''), contact: c.contact || '', emails: Orders.csv(c.emails), hasPin: !!c.pin_hash,
         contracts: R.contracts.filter(function (x) { return x.con_id === c.con_id; }).map(function (x) {
-          var s = x.start ? Utilities.formatDate(new Date(x.start), 'Asia/Riyadh', 'yyyy-MM-dd') : '';
-          var e = x.end ? Utilities.formatDate(new Date(x.end), 'Asia/Riyadh', 'yyyy-MM-dd') : '';
+          var s = x.start ? rdate_(new Date(x.start), 'yyyy-MM-dd') : '';
+          var e = x.end ? rdate_(new Date(x.end), 'yyyy-MM-dd') : '';
           var left = e ? Math.round((new Date(e).getTime() - new Date(today).getTime()) / 864e5) : null;
           return {
             id: x.contract_id, hids: Orders.csv(x.hotel_ids), hotels: Orders.csv(x.hotel_ids).map(function (id) { return (R.hotels[id] || {}).name || id; }),
             elevators: Orders.csv(x.elevator_ids), start: s, end: e, left: left, alert: Number(x.alert_days) || 60,
             resp_normal: x.resp_normal, resp_urgent: x.resp_urgent, pm: x.pm_per_month, type: x.type, prices: pricesOf_(x), services: svcOf_(x), wa_per_week: Number(x.wa_per_week) || 0,
-            lead: x.lead_name || '', leadPin: !!x.lead_pin_hash, season: Water.seasonOf(x), pfrom: x.prices_from ? (x.prices_from instanceof Date ? Utilities.formatDate(x.prices_from, 'Asia/Riyadh', 'yyyy-MM-dd') : String(x.prices_from).slice(0, 10)) : '',
-            mf: x.measure_from ? (x.measure_from instanceof Date ? Utilities.formatDate(x.measure_from, 'Asia/Riyadh', 'yyyy-MM-dd') : String(x.measure_from).slice(0, 10)) : '',
+            lead: x.lead_name || '', leadPin: !!x.lead_pin_hash, season: Water.seasonOf(x), pfrom: x.prices_from ? (x.prices_from instanceof Date ? rdate_(x.prices_from, 'yyyy-MM-dd') : String(x.prices_from).slice(0, 10)) : '',
+            mf: x.measure_from ? (x.measure_from instanceof Date ? rdate_(x.measure_from, 'yyyy-MM-dd') : String(x.measure_from).slice(0, 10)) : '',
             sla: { resp_normal: x.resp_normal, resp_urgent: x.resp_urgent, sla_repair: x.sla_repair, sla_rescue: x.sla_rescue, sla_pest: x.sla_pest, cls_ex: x.cls_ex, cls_good: x.cls_good, cls_ok: x.cls_ok,
               resp_cr: x.resp_cr, resp_md: x.resp_md, resp_mn: x.resp_mn, sf_pm: x.type === 'sf' ? Safety.pmPlan(x) : undefined, sf_tiers: x.type === 'sf' ? Safety.tierWeights(x) : undefined },
             pay: { value: Number(x.value) || 0, mode: x.pay_mode || '', days: x.pay_days === '' || x.pay_days == null ? 30 : Number(x.pay_days), plan: Pay.planOf(x) }
@@ -1611,7 +1611,7 @@ function conNameKey_(n) {
 /** سجل تعديلات العقود (ISO 9001: 7.5.3 ضبط التغييرات و8.5.6): من عدّل ومتى، والقيم قبل ← بعد، والسبب.
  *  يُستدعى قبل الكتابة: يرفض بلا سبب إن غيّر قيمة قائمة، ولا يسجّل شيئاً إن لم يتغير شيء. */
 function lv_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Riyadh', 'yyyy-MM-dd');
+  if (v instanceof Date) return rdate_(v, 'yyyy-MM-dd');
   if (v == null) return '';
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
@@ -2279,7 +2279,7 @@ function apiAdmConHistory(token, contractId) {
   var c = Db.get('Contracts', contractId);
   if (!c) throw new Error('العقد غير موجود.');
   var con = Db.get('Contractors', c.con_id);
-  var day = function (v) { return v ? Utilities.formatDate(new Date(v), 'Asia/Riyadh', 'yyyy-MM-dd') : ''; };
+  var day = function (v) { return v ? rdate_(new Date(v), 'yyyy-MM-dd') : ''; };
   var today = day(new Date()), from = day(c.start) || day(c.created_at) || today, to = day(c.end) || today;
   if (to > today) to = today;
   var hotels = Orders.csv(c.hotel_ids), out = { con: { id: con.con_id, name: con.name, type: con.type }, from: from, to: day(c.end) || '', months: [], total: null, evals: [], orders: 0 };

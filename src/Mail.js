@@ -10,7 +10,7 @@ var Mail = (function () {
   var BRAND_AR = 'نوازي للفندقة والاستثمار', BRAND_EN = 'Nawazi For Hotels & Investment';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function when_(d) { return d ? Utilities.formatDate(new Date(d), 'Asia/Riyadh', 'yyyy-MM-dd HH:mm') : ''; }
+  function when_(d) { return d ? rdate_(new Date(d), 'yyyy-MM-dd HH:mm') : ''; }
   /** الترجمة الإنجليزية لبند من القوائم المعتمدة (الملاحظة مثلاً) */
   function en_(ar) {
     var l = Db.find('Lists', function (x) { return x.ar === ar && x.en && x.status === 'active'; });
