@@ -817,7 +817,7 @@ var C={pin:'',scr:'home',sel:{},custom:{},adding:null,draft:'',photos:[],outcome
   var sym={k:'one',key:'sym',l:'ما الذي لاحظته؟',opts:arr(L.sym),req:true,add:1,list:'sym'},part={k:'one',key:'part',l:'الجزء المعطّل',opts:sfirst(arr(L.part),sg.part),req:true,add:1,list:'part',hint:shint(sg.part)};
   var FRE=/^تعبئة فريون\s*(\d+)%$/,svHid=isNew?(C.newHotel||C.b.hotel.id):((j&&j.hotel_id)||C.b.hotel.id),svCon=((C.b.hotels.filter(function(h){return h.id===svHid})[0]||{}).cons||{}).ac,svList=(t==='ac'&&svCon&&svCon.services&&svCon.services.length)?svCon.services.filter(function(x){return !x.q}).map(function(x){return x.ar}):null,qsv=(t==='ac'&&svCon&&svCon.services||[]).filter(function(x){return x.q}).map(function(x){return x.ar}),aopts=svList||arr(L.action),fpct=aopts.filter(function(x){return FRE.test(x)}).map(function(x){return x.match(FRE)[1]+'%'});
   var act={k:'many',dd:1,key:'action',l:'ما الذي عملته؟ (واحد أو أكثر)',opts:aopts.filter(function(x){return !FRE.test(x)}).concat(fpct.length?['تعبئة فريون']:[]),req:true,add:t==='ac'?0:1,list:'action'};act.rep=(t==='ac'&&svCon&&svCon.services||[]).filter(function(x){return x.r&&!x.q}).map(function(x){return x.ar});
-  var fre=[];if(fpct.length&&(C.sel.action||[]).indexOf('تعبئة فريون')!==-1){var fc=C.freonCalc(fpct);fre=[{k:'one',key:'gas',l:'نوع الغاز',opts:Object.keys(FREF),req:true},{k:'text',key:'pb',l:'قراءة الضغط قبل التعبئة (psi)',num:1,re:1,req:true},{k:'text',key:'pa',l:'قراءة الضغط بعد التعبئة (psi)',num:1,re:1,req:true},{k:'one',key:'freon',l:'نسبة التعبئة',opts:fpct,req:true,hint:fc.msg}]}
+  var fre=[];if(fpct.length&&(C.sel.action||[]).indexOf('تعبئة فريون')!==-1){var fc=C.freonCalc(fpct);fre=[{k:'one',key:'gas',l:'نوع الغاز',opts:Object.keys(FREF),req:true},{k:'text',key:'pb',l:'قراءة الضغط قبل التعبئة (psi)',num:1,re:1,req:true},{k:'text',key:'pa',l:'قراءة الضغط بعد التعبئة (psi)',num:1,re:1,req:true},{k:'one',key:'freon',l:'نسبة التعبئة (محسوبة من الضغط)',opts:C.sel.freon?[C.sel.freon]:[],req:true,hint:fc.msg}]}
   var H=function(t,sub){return {k:'head',l:t,sub:sub}};
   var cause={k:'many',key:'cause',l:'السبب (واحد أو أكثر)',opts:sfirst(arr(L.cause),sg.cause),req:true,add:1,list:'cause',hint:shint(sg.cause)},parts={k:'many',key:'parts',l:'قطع الغيار المستبدلة',opts:arr(L.parts),add:1,list:'parts'};
   var working={k:'one',key:'working',l:sf?'هل النظام يعمل الآن؟':'هل المصعد يعمل الآن؟',opts:['نعم','لا'],req:true},follow={k:'one',key:'follow',l:'هل بقي شيء يحتاج متابعة؟',opts:['لا','نعم'],req:true};
@@ -850,12 +850,15 @@ var C={pin:'',scr:'home',sel:{},custom:{},adding:null,draft:'',photos:[],outcome
   if(isNew&&!eq)f=[{k:'floor',key:'floor_id',l:'الدور',req:true},{k:'text',key:'room',l:'الغرفة أو المرفق',dl:1}].concat(f);
   if(eq&&['fix','ok','diag'].indexOf(oc)!==-1)f=f.concat([H('التقرير الفني'),att]);
   return f},
- freonCalc:function(fpct){var g=C.sel.gas,b=parseFloat(C.sel.pb),a=parseFloat(C.sel.pa),ref=FREF[g];
+ /** الأرقام العربية والفارسية والفاصلة العشرية إلى أرقام (بلاغ 12 ديسمبر: «٠ ← ٦٠» لم تُحسب) */
+ num:function(v){return parseFloat(String(v==null?'':v).replace(/[٠-٩]/g,function(c){return c.charCodeAt(0)-1632}).replace(/[۰-۹]/g,function(c){return c.charCodeAt(0)-1776}).replace(/[٫,]/g,'.'))},
+ // النسبة تُحسب من الضغط فقط، لا تُختار يدوياً (قرار صاحب المشروع 12 ديسمبر)
+ freonCalc:function(fpct){var g=C.sel.gas,b=C.num(C.sel.pb),a=C.num(C.sel.pa),ref=FREF[g];C.sel.freon=null;
   if(!ref||isNaN(b)||isNaN(a))return {msg:'تُحسب تلقائياً من نوع الغاز وقراءتي الضغط.'};
   if(a<=b)return {msg:'قراءة ما بعد التعبئة يجب أن تكون أعلى من قراءة ما قبلها.'};
   var raw=Math.round((a-b)/ref*100),ts=fpct.map(function(x){return parseInt(x,10)}),best=ts[0];ts.forEach(function(t){if(Math.abs(t-raw)<Math.abs(best-raw))best=t});
-  if(!C.sel.freonMan)C.sel.freon=best+'%';
-  return {msg:'محسوبة من الضغط: '+raw+'% ← '+best+'%'+(a<ref*0.85?' · الضغط بعد التعبئة أقل من المرجعي ('+ref+' psi)':'')+'. يمكنك تعديلها.'}},
+  C.sel.freon=best+'%';
+  return {msg:'محسوبة من الضغط: '+raw+'% ← '+best+'%'+(a<ref*0.85?' · الضغط بعد التعبئة أقل من المرجعي ('+ref+' psi)':'')+'.'}},
  filled:function(f){if(f.k==='head'||f.k==='grid'||f.k==='pp')return true;if(f.k==='photo')return C.photos.length>0;if(f.k==='att')return (C.att||[]).length>0;var v=C.sel[f.key];return f.k==='many'?(v||[]).length>0:!!(v&&String(v).trim())},
  pmItems:function(u){var sf=C.b.sf;return sf&&sf.items&&sf.items[u]?sf.items[u]:null},
  gget:function(u){var n=(C.pmItems(u)||PM_EL).length;return C.sel['g|'+u]||(C.sel['g|'+u]=((C.b.pmLast||{})[u]||'').length===n?C.b.pmLast[u]:Array(n+1).join('x'))},
@@ -907,7 +910,7 @@ var C={pin:'',scr:'home',sel:{},custom:{},adding:null,draft:'',photos:[],outcome
  ddIn:function(key,v){var m=pickOf((C._dd||{})[key]||[],v);if(m&&(C.sel[key]||[]).indexOf(m)===-1){C.sel[key]=(C.sel[key]||[]).concat(m);render();var e=$('#dd_'+key);if(e)e.focus()}},
  ddAdd:function(key){var e=$('#dd_'+key),v=e?String(e.value).trim():'';if(!v)return;if((C._ddNo||{})[key]&&!pickOf((C._dd||{})[key]||[],v))return toast(T('اختر من القائمة فقط: الخدمات المعرّفة في العقد.'),'err');var m=pickOf((C._dd||{})[key]||[],v)||v;if(!pickOf((C._dd||{})[key]||[],v))C.custom[key]=(C.custom[key]||[]).concat(v);if((C.sel[key]||[]).indexOf(m)===-1)C.sel[key]=(C.sel[key]||[]).concat(m);render()},
  qty:function(o,dl){var q=C.sel.qty=C.sel.qty||{},n=Math.max(1,Math.min(3,(q[o]||1)+dl));if(n>1)q[o]=n;else delete q[o];render()},
- pick:function(key,many,o){if(key==='equip'&&C._eqLock)return;if(key==='action'&&C.isComp(C.preset?null:C.job())&&o===C.repName(C.job()))return;if(key==='freon')C.sel.freonMan=true;var v=C.sel[key];if(many){v=(v||[]).slice();var i=v.indexOf(o);if(i===-1)v.push(o);else v.splice(i,1)}else v=(v===o?null:o);C.sel[key]=v;render()},
+ pick:function(key,many,o){if(key==='equip'&&C._eqLock)return;if(key==='action'&&C.isComp(C.preset?null:C.job())&&o===C.repName(C.job()))return;if(key==='freon')return;var v=C.sel[key];if(many){v=(v||[]).slice();var i=v.indexOf(o);if(i===-1)v.push(o);else v.splice(i,1)}else v=(v===o?null:o);C.sel[key]=v;render()},
  commit:function(key,many,list){var t=(C.draft||'').trim();C.adding=null;if(!t)return render();C.custom[key]=(C.custom[key]||[]).concat(t);if(many)C.sel[key]=(C.sel[key]||[]).concat(t);else C.sel[key]=t;render()},
  jobView:function(){var j=C.preset?null:C.job(),h='<div class="stack">';C.restore();
   if(j){

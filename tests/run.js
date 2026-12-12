@@ -633,9 +633,11 @@ t('الملاحظة والعطل والإجراء: قائمة الإجراء ت�
   const o = run(`Db.get('WorkOrders', '${r.id}')`);
   eq(o.symptom, 'صوت طقطقة من الوحدة'); eq(!!o.photos, true);
   throws(`apiEngCreate('${engTok}', { hotel_id: '${HID}', type: 'ac', symptom: 'x' })`, 'الدور');
-  run(`apiConAct('${acTok}', 'submit', '${r.id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: 'AC-703-A', sym: 'صوت مرتفع', part: 'المروحة', cause: ['اتساخ'], action: ['تعبئة فريون 60%'], follow: 'لا' })`);
+  run(`apiConAct('${acTok}', 'submit', '${r.id}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: 'AC-703-A', sym: 'صوت مرتفع', part: 'المروحة', cause: ['اتساخ'], action: ['تعبئة فريون 60%'], gas: 'R22', pb: '٠', pa: '٤٢', follow: 'لا' })`);
   const rep = run(`apiEngBoot('${engTok}')`).orders.find(x => x.id === r.id).reports.slice(-1)[0];
   eq(rep.action.join(), 'تعبئة فريون 60%');
+  // النسبة من الضغط (الأرقام العربية تُقرأ): R22 من ٠ إلى ٤٢ = 60%
+  eq(rep.pa, '42'); eq(Number(rep.fraw), 60);
   // الخدمات مسعّرة وتُجمع في الكشف الشهري بعد الإغلاق، والإجراءات العامة القديمة أُوقفت
   const ctr = run(`Db.find('Contracts', c => c.type === 'ac').contract_id`);
   throws(`apiAdmSaveContractPrices('${adminTok}', '${ctr}', { 'تعبئة فريون 60%': 'abc' })`, 'السعر');
@@ -804,7 +806,7 @@ t('التسهيلات: تنبيه الرافع بطلب مفتوح لنفس ال
   const b = run(`apiReqSubmit('WARIF2', { type: 'ac', floor_id: '${fl}', room: '713', symptom: 'لا يبرد', name: 'سالم' })`).id;
   const op = run(`apiReqBoot('WARIF2')`).open;
   if (!op.some(o => o.id === a && o.room === '711' && o.floor_id === fl)) throw new Error(JSON.stringify(op));
-  run(`apiConAct('${acTok}', 'submit', '${a}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: 'AC-711-A', sym: 'لا يبرد', part: 'المروحة', cause: ['اتساخ'], action: ['تعبئة فريون 60%'], gas: 'R410A', pb: '50', pa: '128', follow: 'لا' })`);
+  run(`apiConAct('${acTok}', 'submit', '${a}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: 'AC-711-A', sym: 'لا يبرد', part: 'المروحة', cause: ['اتساخ'], action: ['تعبئة فريون 60%'], gas: 'R22', pb: '٠', pa: '٤٢', gas: 'R410A', pb: '50', pa: '128', follow: 'لا' })`);
   run(`apiConAct('${acTok}', 'submit', '${b}', { att: ['data:image/jpeg;base64,AAAA'], outcome: 'fix', equip: 'AC-713-A', sym: 'لا يبرد', part: 'المروحة', cause: ['اتساخ'], action: ['تغيير ريموت'], follow: 'لا' })`);
   const rep = run(`Db.get('WorkOrders', '${a}').report`); const r0 = (typeof rep === 'string' ? JSON.parse(rep) : rep).slice(-1)[0];
   eq(r0.gas, 'R410A'); eq(String(r0.pa), '128');

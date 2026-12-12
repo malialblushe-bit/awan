@@ -189,6 +189,7 @@ var Orders = (function () {
   }
 
   /** d: outcome + حقول التقرير. custom: [{list, ar}] بنود جديدة بزر + */
+  var FREON_REF_ = { R22: 70, R410A: 130, R32: 140 };   // ضغط السحب المرجعي (psi)، مثل FREF في الواجهة
   function conSubmit(s, woId, d, opt) {
     var o = Db.get('WorkOrders', woId);
     if (!o || o.con_id !== s.id) throw new Error('العملية غير موجودة.');
@@ -237,13 +238,27 @@ var Orders = (function () {
       d.custom = (d.custom || []).filter(function (c) { return c.list !== 'action'; });
       var acC = activeContract(o.hotel_id, 'ac'), cpr = acC ? pricesOf_(acC) : {}, okS = {}, anyP = false;
       Object.keys(cpr).forEach(function (k) { if (cpr[k] !== '' && cpr[k] != null && !isNaN(Number(cpr[k]))) { okS[svcNorm_(k)] = 1; anyP = true; } });
+      // تعبئة الفريون: النسبة تُحسب من نوع الغاز وقراءتي الضغط لا تُختار يدوياً (قرار صاحب المشروع 12 ديسمبر؛ بلاغ: الضغط بالأرقام العربية «٠ ← ٦٠» فاختار الفني 60%)
+      var FRX = /^تعبئة فريون\s*(\d+)\s*%$/;
+      if ((d.action || []).some(function (a) { return /^تعبئة فريون/.test(a); })) {
+        var nd = function (v) { return parseFloat(String(v == null ? '' : v).replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 1632; }).replace(/[۰-۹]/g, function (c) { return c.charCodeAt(0) - 1776; }).replace(/[٫,]/g, '.')); };
+        var fb = nd(d.pb), fa = nd(d.pa), fref = FREON_REF_[d.gas];
+        if (!fref || isNaN(fb) || isNaN(fa)) throw new Error('تعبئة الفريون: اختر نوع الغاز واكتب قراءتي الضغط قبل التعبئة وبعدها.');
+        if (fa <= fb) throw new Error('تعبئة الفريون: قراءة الضغط بعد التعبئة يجب أن تكون أعلى من قراءتها قبلها.');
+        var fraw = Math.round((fa - fb) / fref * 100), bands = {};
+        Object.keys(cpr).forEach(function (k) { var m = String(k).match(FRX); if (m && cpr[k] !== '' && cpr[k] != null) bands[m[1]] = k; });
+        if (!Object.keys(bands).length) (d.action || []).forEach(function (a) { var m = String(a).match(FRX); if (m) bands[m[1]] = a; });
+        var bk = Object.keys(bands).map(Number), best = bk.reduce(function (p, c) { return p == null || Math.abs(c - fraw) < Math.abs(p - fraw) ? c : p; }, null);
+        if (best != null) d.action = (d.action || []).filter(function (a) { return !/^تعبئة فريون/.test(a); }).concat([bands[best]]);
+        d.pb = String(fb); d.pa = String(fa); d.fraw = fraw;
+      }
       var qS = acC ? quoteSvcs_(acC) : [], rS = acC ? repSvcs_(acC) : [];
       if (anyP) (d.action || []).forEach(function (a) { if (!okS[svcNorm_(a)] && a !== REPL_.comp && a !== REPL_.unit && !(qS.indexOf(a) !== -1 && (o.decision === 'con' || o.decision === 'own'))) throw new Error('الخدمة «' + a + '» ليست من خدمات العقد المسعّرة. اختر من القائمة.'); });
     }
     var t = now_();
     var con = Db.get('Contractors', s.id);
     var report = {
-      outcome: oc, equip: d.equip || '', sym: d.sym || '', part: d.part || '', cause: d.cause || [], action: d.action || [], parts: d.parts || [], checked: d.checked || [], rec: d.rec || [], gas: d.gas || '', pb: d.pb || '', pa: d.pa || '',
+      outcome: oc, equip: d.equip || '', sym: d.sym || '', part: d.part || '', cause: d.cause || [], action: d.action || [], parts: d.parts || [], checked: d.checked || [], rec: d.rec || [], gas: d.gas || '', pb: d.pb || '', pa: d.pa || '', fraw: d.fraw == null ? '' : d.fraw,
       working: d.working || '', follow: d.follow || '', followNote: d.followNote || '', note: d.note || '',
       leave: d.leave || '', ret: d.ret || '', title: d.title || '', body: d.body || '', at: t.getTime(),
       att: d.att || [], by: s.lead_name ? s.lead_name + ' (قائد الفريق)' : '', pct: d.pct || ''
