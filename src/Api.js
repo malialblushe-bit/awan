@@ -360,7 +360,7 @@ function conBoot_raw(s) {
       var h = R.hotels[hid];
       if (h) {
         var all = elevatorsOf_(hid), inC = Orders.csv(c.elevator_ids).filter(function (e) { return all.indexOf(e) !== -1; });
-        hotels[hid] = { id: hid, name: h.name, brand: h.brand || 'nawazi', acCode: acCoded_(hid), resp: Number(c.resp_normal) || null, floors: floorsOf_(hid), elevators: all, mine: inC.length ? inC : all, pm: Number(c.pm_per_month) || 0 };
+        hotels[hid] = { id: hid, name: h.name, brand: h.brand || 'nawazi', acCode: acCoded_(hid), resp: Number(c.resp_normal) || null, floors: floorsOf_(hid), elevators: all, mine: inC.length ? inC : all, pm: Number(c.pm_per_month) || 0, sfpm: c.type === 'sf' ? Safety.pmPlan(c) : undefined };
         // خدمات التكييف في عقده (قائمة خاصة بالعقد)
         if (c.type === 'ac') { var cp = pricesOf_(c), pk = {}, anyP = false; Object.keys(cp).forEach(function (k) { if (cp[k] !== '' && cp[k] != null && !isNaN(Number(cp[k]))) { pk[svcNorm_(k)] = 1; anyP = true; } });
           // الخدمة بلا سعر في العقد = غير مشمولة، فلا تظهر للفني (بلاغ 29 نوفمبر)
@@ -436,7 +436,7 @@ function apiConAct(token, action, woId, d) { BOOT_LITE_ = true;
   if (s.web) {
     // قائد فريق المصاعد يرفع الصيانة الدورية من مكتبه (قرار صاحب المشروع 3 ديسمبر)
     var leadPm = action === 'new' && d.outcome === 'pm' && !!s.lead && (Db.get('Contractors', s.id) || {}).type === 'el';
-    if (!leadPm && action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod' && action !== 'sfcfg' && action !== 'plan') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
+    if (!leadPm && action !== 'submit' && action !== 'tech' && action !== 'paccept' && action !== 'pmod' && action !== 'sfcfg' && action !== 'plan' && action !== 'planm') throw new Error('هذا الإجراء من الفندق فقط: امسح باركود أعوان.');
   }
   // حفظ الملفات في Drive قبل القفل
   d.photos = savePhotos_(d.photos, woId || 'NEW');
@@ -466,6 +466,11 @@ function apiConAct(token, action, woId, d) { BOOT_LITE_ = true;
       var conL = Db.get('Contractors', s.id) || {}, hidL = s.web ? d.hotel_id : s.hotel_id;
       Plans.save(hidL, conL.type, d, (s.lead_name ? s.lead_name + ' · ' : '') + (conL.name || ''), s.id);
       return { result: { msg: d.cancel ? 'أُلغي الموعد' : 'سُجّل موعد الزيارة، ويظهر للمهندس ومدير الفندق' } };
+    }
+    if (action === 'planm') {
+      var conM = Db.get('Contractors', s.id) || {}, hidM = s.web ? d.hotel_id : s.hotel_id;
+      var nM = Plans.saveMonth(hidM, conM.type, d.month, d.rows, (s.lead_name ? s.lead_name + ' · ' : '') + (conM.name || ''), s.id);
+      return { result: { msg: nM ? 'حُفظ جدول الشهر، ويظهر للمهندس ومدير الفندق' : 'حُفظ الجدول بلا مواعيد' } };
     }
     if (action === 'pmstop') {
       // المتعهد يبدأ الصيانة الدورية من الفندق: المصاعد المختارة (أو أنظمة السلامة) «تحت الصيانة الدورية» حتى يُرسل تقريرها
@@ -623,6 +628,13 @@ function apiEngPlan(token, hotelId, type, d) {
   if (scopeHotels_(s, Orders.refs()).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
   var me = Db.get('Users', s.id) || {};
   return act_(function () { return { id: Plans.save(hotelId, type, d || {}, (me.name || s.id) + ' · مهندس الصيانة', '') }; }, function () { return engBoot_(s); });
+}
+/** جدول الشهر للمهندس ومشرف النظام (قرار صاحب المشروع 12 ديسمبر) */
+function apiEngPlanMonth(token, hotelId, type, month, rows) {
+  var s = Auth.need(token, ['admin', 'engineer']);
+  if (scopeHotels_(s, Orders.refs()).indexOf(hotelId) === -1) throw new Error('الفندق ليس ضمن فنادقك.');
+  var me = Db.get('Users', s.id) || {};
+  return act_(function () { return { n: Plans.saveMonth(hotelId, type, month, rows || [], (me.name || s.id) + ' · ' + (s.role === 'admin' ? 'مشرف النظام' : 'مهندس الصيانة'), '') }; }, function () { return engBoot_(s); });
 }
 function apiEngUnitRun(token, hotelId, kind, unit, note) {
   var s = Auth.need(token, ['admin', 'engineer']);

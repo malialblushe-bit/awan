@@ -1671,6 +1671,14 @@ t('حالة المعدة وجدول الزيارات (5 ديسمبر): إيقا�
   run(`apiEngPlan('${engTok}', '${HID}', 'el', { id: '${pl[0].id}', cancel: 1 })`);
   eq(run(`apiEngBoot('${engTok}')`).hotels.find(h => h.id === HID).plans.some(p => p.id === '${pl[0].id}'.replace('${pl[0].id}', pl[0].id)), false);
   eq(run(`apiConLogin('WARIF2', '${elPin}')`).boot.hotels.find(h => h.id === HID).plans.length >= 1, true);
+  // جدول الشهر: صف لكل مصعد بتاريخه ووقته (أداة وقت)، يحل محل مواعيد الشهر القادمة
+  const M0 = day(0).slice(0, 7);
+  throws(`apiEngPlanMonth('${engTok}', '${HID}', 'el', '${M0}', [{ u: 'ZZZ', day: '${day(0)}' }])`, 'ليس ضمن');
+  throws(`apiEngPlanMonth('${engTok}', '${HID}', 'el', '${M0}', [{ u: '${E2}', day: '${day(0)}', time: '25:00' }])`, 'الوقت');
+  run(`apiEngPlanMonth('${engTok}', '${HID}', 'el', '${M0}', [{ u: '${E2}', day: '${day(0)}', time: '09:30' }])`);
+  const pm0 = run(`apiEngBoot('${engTok}')`).hotels.find(h => h.id === HID).plans.filter(p => p.type === 'el' && p.day.slice(0, 7) === M0 && p.day >= day(0));
+  eq(pm0.length, 1); eq(pm0[0].time, '09:30'); eq(pm0[0].units.join(), E2);
+  run(`apiConAct('${ct}', 'planm', null, { month: '${M0}', rows: [] })`);
   // لوحة الخدمات الفنية: المرفوع والمغلق في الشهر
   const om = run(`apiOpsMonth('${engTok}', '${day(0).slice(0, 7)}')`);
   eq(Array.isArray(om.rows), true); eq(om.rows.some(r => r.t === 'el'), true);

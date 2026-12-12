@@ -41,5 +41,37 @@ var Plans = (function () {
     Db.insert('PmPlans', rec);
     return rec.plan_id;
   }
-  return { list: list, inMonth: inMonth, save: save };
+  /** جدول الشهر (قرار صاحب المشروع 12 ديسمبر): صف لكل مصعد/نظام بتاريخه ووقته (أداة وقت HH:MM).
+   *  rows: [{u, day, time}]؛ يحل محل مواعيد الشهر القادمة (اليوم فصاعداً) لهذا الفندق والخدمة، والمواعيد التي مضت تبقى.
+   *  يُخزَّن بالتجميع: كل تاريخ ووقت سطر واحد بمعداته. */
+  function saveMonth(hotelId, type, month, rows, by, conId) {
+    if (type !== 'el' && type !== 'sf') throw new Error('الجدول للمصاعد والسلامة.');
+    month = String(month || '');
+    var td = today_();
+    if (!/^\d{4}-\d{2}$/.test(month) || month < td.slice(0, 7)) throw new Error('اختر الشهر الحالي أو ما بعده.');
+    var ctr = Orders.activeContract(hotelId, type, conId || undefined);
+    if (!ctr) throw new Error('لا يوجد عقد ساري لهذا الفندق.');
+    var ok = type === 'sf' ? Safety.ORDER.slice() : elevatorsOf_(hotelId);
+    var g = {}, keys = [];
+    (rows || []).forEach(function (r) {
+      var u = String(r.u || ''), day = String(r.day || ''), tm = String(r.time || '');
+      if (!u || !day) return;
+      if (ok.length && ok.indexOf(u) === -1) throw new Error('«' + u + '» ليس ضمن ' + (type === 'sf' ? 'الأنظمة.' : 'مصاعد الفندق.'));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.slice(0, 7) !== month) throw new Error('كل المواعيد داخل الشهر المختار.');
+      if (day < td) throw new Error('موعد الزيارة اليوم أو بعده.');
+      if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) throw new Error('الوقت غير صحيح.');
+      var k = day + '|' + tm;
+      if (!g[k]) { g[k] = []; keys.push(k); }
+      if (g[k].indexOf(u) === -1) g[k].push(u);
+    });
+    var old = Db.all('PmPlans', function (p) { return p.hotel_id === hotelId && p.type === type && p.status !== 'cancelled' && (!conId || p.con_id === conId); }).map(function (p) { return { id: p.plan_id, v: view_(p) }; })
+      .filter(function (x) { return x.v.day.slice(0, 7) === month && x.v.day >= td; });
+    if (old.length) Db.updateWhere('PmPlans', function (p) { return old.some(function (x) { return x.id === p.plan_id; }); }, { status: 'cancelled', note: 'استُبدل بجدول الشهر · ' + by });
+    if (keys.length) Db.insertMany('PmPlans', keys.map(function (k) {
+      var a = k.split('|');
+      return { hotel_id: hotelId, type: type, con_id: ctr.con_id, day: a[0], time: a[1], units: g[k].join('، '), note: '', by: by, at: new Date(), status: '' };
+    }));
+    return keys.length;
+  }
+  return { list: list, inMonth: inMonth, save: save, saveMonth: saveMonth };
 })();
