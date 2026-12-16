@@ -4,7 +4,7 @@
  * كل عمود: [الاسم، الوصف].
  */
 
-var SCHEMA_VERSION = 57;
+var SCHEMA_VERSION = 58;
 
 /** رابط تطبيق الويب الثابت (يُملأ بعد أول نشر) */
 var WEB_URL = 'https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec';
@@ -30,7 +30,7 @@ var SCHEMA = [
   { name: 'Rooms', cols: [
     ['room_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['floor_id', 'الدور'], ['number', 'رقم الغرفة أو اسم المرفق'],
     ['ac_units', 'وحدات التكييف (مفصولة بفاصلة)'], ['kind', 'room = غرفة · facility = مرفق'],
-    ['ftype', 'نوع المرفق (لدورية المكافحة؛ الغرف: غرف النزلاء)']] },
+    ['ftype', 'نوع المرفق (لدورية المكافحة؛ الغرف: غرف النزلاء)'], ['area', 'المساحة م² (للمحلات التجارية)']] },
 
   { name: 'Elevators', cols: [
     ['elev_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['name', 'الاسم'], ['active', 'نشط'],
@@ -190,6 +190,27 @@ var SCHEMA = [
     ['time', 'الوقت التقريبي'], ['units', 'المصاعد أو الأنظمة (مفصولة بـ «، »؛ فارغ = الكل)'], ['note', 'ملاحظة'],
     ['by', 'سجّله'], ['at', 'وقت التسجيل'], ['status', 'فارغ = قائم · cancelled']] },
 
+  // عقود المحلات (قرار صاحب المشروع 16 ديسمبر): نحن المؤجر. Lease.js
+  { name: 'Tenants', cols: [
+    ['tenant_id', 'المعرّف'], ['name', 'المنشأة المستأجرة'], ['cr', 'السجل التجاري'], ['vat', 'الرقم الضريبي'], ['contact', 'ضابط الاتصال'],
+    ['phone', 'جواله'], ['email', 'بريده (الدخول والإشعارات)'], ['user_id', 'حساب الدخول (Users، الدور tn)'], ['active', 'نشط'], ['created_at', 'أُنشئ'], ['created_by', 'أنشأه']] },
+  { name: 'Leases', cols: [
+    ['lease_id', 'المعرّف'], ['tenant_id', 'المستأجر'], ['hotel_id', 'الفندق'], ['units', 'المحلات JSON [{r: المرفق, a: النشاط}]'],
+    ['start', 'البداية'], ['end', 'النهاية'], ['value', 'قيمة العقد (ريال)'], ['deposit', 'التأمين'],
+    ['sched', 'جدول الدفعات JSON [{n, due, amt, paid, ref, pby, pat}]'], ['docs', 'النسخ الموقعة JSON [{v, id, at, by, note}] والأحدث المعتمدة'],
+    ['status', 'فارغ = ساري · ended = منتهٍ'], ['end_note', 'ملاحظة الإنهاء'], ['legacy', 'عقد قائم (بدأ قبل إدخاله)'], ['mail', 'التنبيهات المرسلة JSON'],
+    ['log', 'السجل JSON'], ['created_at', 'أُنشئ'], ['created_by', 'أنشأه']] },
+  { name: 'LsDefs', cols: [
+    ['def_id', 'المعرّف'], ['kind', 'lic = نوع رخصة · act = نشاط'], ['ar', 'الاسم'], ['en', 'English'], ['issuer', 'الجهة المصدرة (الرخصة)'],
+    ['general', 'رخصة عامة لكل نشاط'], ['lics', 'رخص النشاط المطلوبة (معرّفات)'], ['active', 'نشط']] },
+  { name: 'LsLicenses', cols: [
+    ['lic_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المحل (فارغ = رخصة عامة للعقد)'], ['def_id', 'نوع الرخصة'], ['number', 'رقمها'], ['expiry', 'تنتهي'],
+    ['file', 'الملف'], ['status', 'ok = معتمدة · pending = رفعها المستأجر · rejected · old = سابقة'], ['note', 'ملاحظة'], ['by_name', 'رفعها'], ['by_role', 'دوره'], ['at', 'الوقت'],
+    ['ok_by', 'اعتمدها'], ['ok_at', 'وقت الاعتماد'], ['warned', 'أُرسل تنبيه قرب الانتهاء'], ['exp_mailed', 'أُرسل تنبيه الانتهاء']] },
+  { name: 'LsMsgs', cols: [
+    ['msg_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المحل (من المستأجر ذي المحلات المتعددة)'], ['chan', 'tn = مع المستأجر · in = داخلي'], ['side', 'us = منا · tn = من المستأجر'], ['by_id', 'المرسل'], ['by_name', 'اسمه'], ['by_role', 'دوره'],
+    ['text', 'النص'], ['files', 'المرفقات'], ['due', 'موعد الرد'], ['seen_at', 'اطّلع المستأجر'], ['reply_of', 'رد على'], ['at', 'الوقت'], ['done_at', 'أُغلقت (الداخلية)']] },
+
   { name: 'PcReports', cols: [
     ['report_id', 'المعرّف'], ['con_id', 'المتعهد'], ['hotel_id', 'الفندق'], ['month', 'الشهر yyyy-MM'], ['att', 'ملف التقرير'], ['by_name', 'رفعه'], ['at', 'الوقت']] },
 
@@ -239,7 +260,7 @@ var STATUS = {
 var ID_PREFIX = {
   Hotels: 'HTL', Floors: 'FLR', Rooms: 'RM', Elevators: 'ELV', SafetyUnits: 'SFU', Users: 'USR', Contractors: 'CON',
   Contracts: 'CTR', Lists: 'LST', WorkOrders: 'AWN', WOLog: 'LOG', Arrivals: 'ARV', CorrectiveActions: 'CA', Notes: 'NT',
-  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', UnitStops: 'US', PmPlans: 'PP', MonthCloses: 'MC'
+  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', UnitStops: 'US', PmPlans: 'PP', MonthCloses: 'MC', Tenants: 'TN', Leases: 'LS', LsDefs: 'LD', LsLicenses: 'LL', LsMsgs: 'LM'
 };
 
 function tableDef(name) {
@@ -301,7 +322,7 @@ var SEED_LISTS = [
   ['pc', 'material', 'جل', 'Gel'], ['pc', 'material', 'رش سائل', 'Liquid spray'], ['pc', 'material', 'طعوم', 'Baits'], ['pc', 'material', 'بودرة', 'Dust'], ['pc', 'material', 'تبخير', 'Fumigation'],
   ['pc', 'ftype', 'غرف النزلاء', 'Guest rooms'], ['pc', 'ftype', 'الممرات', 'Corridors'], ['pc', 'ftype', 'المطبخ', 'Kitchen'], ['pc', 'ftype', 'المطعم', 'Restaurant'],
   ['pc', 'ftype', 'المخازن', 'Stores'], ['pc', 'ftype', 'مرمى النفايات', 'Waste area'], ['pc', 'ftype', 'الساحات الخارجية', 'Outdoor yards'],
-  ['pc', 'ftype', 'دورات المياه العامة', 'Public restrooms'], ['pc', 'ftype', 'مرافق الموظفين', 'Staff areas'], ['pc', 'ftype', 'المكاتب', 'Offices'], ['pc', 'ftype', 'نقاط التجمع', 'Assembly points'], ['pc', 'ftype', 'الغرف الفنية', 'Technical rooms'], ['pc', 'ftype', 'المصليات', 'Prayer rooms'],
+  ['pc', 'ftype', 'دورات المياه العامة', 'Public restrooms'], ['pc', 'ftype', 'مرافق الموظفين', 'Staff areas'], ['pc', 'ftype', 'المكاتب', 'Offices'], ['pc', 'ftype', 'نقاط التجمع', 'Assembly points'], ['pc', 'ftype', 'الغرف الفنية', 'Technical rooms'], ['pc', 'ftype', 'المصليات', 'Prayer rooms'], ['pc', 'ftype', 'محلات تجارية', 'Retail shops'],
 
   // السلامة: الأعطال والقطع والإجراءات (قرار صاحب المشروع 1 ديسمبر)
   ['sf', 'sym', 'إنذار كاذب مستمر', 'Persistent false alarm'], ['sf', 'sym', 'عطل في لوحة الإنذار', 'Fire alarm panel fault'], ['sf', 'sym', 'كاشف لا يعمل', 'Detector not working'],

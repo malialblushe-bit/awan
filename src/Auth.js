@@ -259,7 +259,7 @@ var Auth = (function () {
     if (!/^[a-z0-9._-]{3,30}$/.test(u) && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(u)) throw new Error('اسم الدخول بالإنجليزية بلا مسافات (3 أحرف على الأقل) مثل eng.ahmed، أو بريد.');
     if (Db.find('Users', function (r) { return String(r.username).toLowerCase() === u || String(r.email || '').trim().toLowerCase() === u; })) throw new Error('اسم الدخول مستخدم من قبل.');
     if (emailTaken(email, '')) throw new Error('البريد مسجل لمستخدم آخر.');
-    if (['admin', 'engineer', 'management', 'gm', 'om', 'duty', 'fo', 'supmgr', 'sup', 'fin'].indexOf(role) === -1) throw new Error('دور غير معروف.');
+    if (['admin', 'engineer', 'management', 'gm', 'om', 'duty', 'fo', 'supmgr', 'sup', 'fin', 'cs', 'tn'].indexOf(role) === -1) throw new Error('دور غير معروف.');
     if (pinRole(role)) {
       // المشرف الميداني بلا كلمة مرور: يختار رقمه السري عند أول دخول
       return { user: Db.insert('Users', { name: String(name || '').trim(), role: role, username: u, email: email || '', hotel_ids: hotelIds || '',

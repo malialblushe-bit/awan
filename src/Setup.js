@@ -122,6 +122,7 @@ function done_(title, report) {
 function warmAwan() { try { Db.warm(); } catch (e) { } }
 
 function archiveAwan() {
+  try { var lj = Db.withLock(function () { return Lease.daily(); }); Lease.sendJobs(lj); } catch (e) { }   // تنبيهات المستأجرين (الرخص والدفعات والعقد)
   try { Launch.capAlert(); } catch (e) { }
   try { Db.withLock(function () { Ops.expireReady(); }); } catch (e) { }
   try { Db.withLock(function () { MonthClose.issueAll(); }); } catch (e) { }   // تقارير إغلاق الشهر بعد منتصف ليل آخر يوم

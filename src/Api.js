@@ -566,7 +566,8 @@ function engBoot_raw(s) {
 
 function apiEngBoot(token) {
   var s0 = Auth.session(token); if (s0 && s0.role === 'supmgr') return { supmgr: true };   // مدير الإشراف دخل من فريق التشغيل: الواجهة تنتقل لصفحة الإشراف
-  var s = Auth.need(token, STAFF_ROLES.concat(['fin'])); ensureSchemaVersion_();
+  var s = Auth.need(token, STAFF_ROLES.concat(['fin', 'cs', 'tn'])); ensureSchemaVersion_();
+  if (s.role === 'cs' || s.role === 'tn') { var uc = Db.get('Users', s.id) || {}; if (s.must) throw new Error('غيّر كلمة المرور المؤقتة أولاً.'); return s.role === 'tn' ? Lease.tnBoot(s) : { me: { name: uc.name || '', role: 'cs', lang: uc.lang || 'ar' }, cs: true, hotels: [], ls: Lease.boot(s) }; }
   if (s.role === 'fin') { var u = Db.get('Users', s.id) || {}; return { me: { name: u.name || '', role: 'fin', lang: u.lang || 'ar' }, fin: true, hotels: [] }; }
   return engBoot_(s);
 }
@@ -1081,7 +1082,7 @@ function admBoot_(part) {
         })
       };
     }),
-    users: part ? undefined : Db.all('Users').map(function (u) {
+    users: part ? undefined : Db.all('Users', function (u) { return u.role !== 'tn'; }).map(function (u) {
       return { id: u.user_id, name: u.name, role: u.role, title: u.title || '', edits: (function () { try { return JSON.parse(u.edit_log || '[]').length; } catch (e) { return 0; } })(), username: u.username, email: u.email || '', hotels: Orders.csv(u.hotel_ids), active: String(u.active).toUpperCase() !== 'FALSE',
         pinSet: Auth.pinRole(u.role) ? (!!u.secret_hash && !Orders.truthy(u.must_change)) : null,
         pending: credPending_(u), sentAt: u.sent_at ? new Date(u.sent_at).getTime() : null };
@@ -1771,13 +1772,14 @@ function apiAdmSendCreds(token, ids) {
 }
 /** لم يدخل بعد: له بريد، نشط، والموظف لم يغيّر كلمته المؤقتة، والمشرف لم يختر رقمه */
 function credPending_(u) {
-  if (!String(u.email || '').trim() || String(u.active).toUpperCase() === 'FALSE') return false;
+  if (u.role === 'tn' || !String(u.email || '').trim() || String(u.active).toUpperCase() === 'FALSE') return false;
   return Auth.pinRole(u.role) ? !Auth.pinSet(u) : Orders.truthy(u.must_change);
 }
 
 function apiAdmAddUser(token, d) {
   return adm_(token, function () {
     if (!String(d.name || '').trim()) throw new Error('اكتب الاسم.');
+    if (d.role === 'tn') throw new Error('حساب المستأجر يُنشأ مع عقد المحل.');
     var r = Auth.createUser(d.name, d.role, d.username, emails_(d.email)[0] || '', (d.hotel_ids || []).join(','));
     if (String(d.title || '').trim()) { Db.update('Users', r.user.user_id, { title: String(d.title).trim() }); r.user.title = String(d.title).trim(); }
     if (!r.user.email) return { password: r.password, sup: !r.password };
@@ -1814,7 +1816,7 @@ function apiAdmEditUser(token, userId, d) {
     var u = Db.get('Users', userId); if (!u) throw new Error('المستخدم غير موجود.');
     d = d || {};
     var role = d.role || u.role, hs = (d.hotel_ids || []).filter(function (h) { return Db.get('Hotels', h); });
-    if (['admin', 'engineer', 'management', 'gm', 'om', 'duty', 'fo', 'supmgr', 'sup', 'fin'].indexOf(role) === -1) throw new Error('دور غير معروف.');
+    if (['admin', 'engineer', 'management', 'gm', 'om', 'duty', 'fo', 'supmgr', 'sup', 'fin', 'cs'].indexOf(role) === -1) throw new Error('دور غير معروف.');
     if (Auth.isSup(role) !== Auth.isSup(u.role)) throw new Error('لا يتحول حساب الإشراف إلى حساب الفريق أو العكس: أنشئ حساباً جديداً.');
     if (Auth.pinRole(role) !== Auth.pinRole(u.role)) throw new Error('لا يتغير نوع الدخول بالتعديل (المشرف الميداني برقم، ومدير الإشراف بكلمة مرور): أنشئ حساباً جديداً.');
     if (!hs.length && ['admin', 'management', 'fin'].indexOf(role) === -1) throw new Error('اختر فندقاً واحداً على الأقل.');

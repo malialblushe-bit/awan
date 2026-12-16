@@ -2165,6 +2165,63 @@ t('كشف المطابقة الفنية: المؤشرات الرئيسة وال�
   throws(`apiTechMatch('${engTok}', '${con.con_id}', 'all', '2026-12-05', '2026-12-01')`, 'الفترة');
 });
 
+t('عقود المحلات: الأنشطة والرخص، العقد بمحلين، النسخ الموقعة، الدفعات بلا مبالغ للمستأجر، الرخصة من المستأجر، المراسلات وإقرار الاطلاع، والتنبيهات بعد الإرسال فقط', () => {
+  const fl = run(`floorsOf_('${HID}')[0].id`);
+  run(`apiAdmAddFacility('${adminTok}', '${HID}', '${fl}', 'محل 1', 0, 'محلات تجارية')`);
+  run(`apiAdmAddFacility('${adminTok}', '${HID}', '${fl}', 'محل 2', 0, 'محلات تجارية')`);
+  const sh = run(`Db.all('Rooms').filter(r => r.ftype === 'محلات تجارية').map(r => r.room_id)`);
+  const pw = run(`apiAdmAddUser('${adminTok}', { name: 'أخصائي العقود', role: 'cs', username: 'cs.one', email: 'cs@warf.sa' })`).password || run(`Auth.resetUser(Db.find('Users', u => u.username === 'cs.one').user_id)`);
+  run(`Auth.changePassword(apiStaffLogin('cs.one', '${pw}').token, 'Cs2026xxxx')`);
+  const cs = run(`apiStaffLogin('cs.one', 'Cs2026xxxx')`).token;
+  const b0 = run(`apiEngBoot('${cs}')`); eq(b0.cs, true); eq(b0.ls.can.edit, true);
+  run(`apiLsAct('${cs}', 'area', { room: '${sh[0]}', area: '٤٢' })`); eq(run(`Db.get('Rooms', '${sh[0]}').area`), 42);
+  const lg = run(`apiLsAct('${cs}', 'def', { kind: 'lic', ar: 'السجل التجاري', general: true })`).id;
+  const lb = run(`apiLsAct('${cs}', 'def', { kind: 'lic', ar: 'رخصة البلدية', issuer: 'الأمانة' })`).id;
+  const act = run(`apiLsAct('${cs}', 'def', { kind: 'act', ar: 'مقهى', lics: ['${lb}'] })`).id;
+  const act2 = run(`apiLsAct('${cs}', 'def', { kind: 'act', ar: 'تخزين', lics: [] })`).id;
+  const T0 = run(`rdate_(new Date(Date.now() - 200 * 864e5), 'yyyy-MM-dd')`), T1 = run(`rdate_(new Date(Date.now() + 165 * 864e5), 'yyyy-MM-dd')`), D2 = run(`rdate_(new Date(Date.now() + 3 * 864e5), 'yyyy-MM-dd')`);
+  const base = { hotel: HID, units: [{ r: sh[0], a: act }, { r: sh[1], a: act2 }], start: T0, end: T1, value: 20000, deposit: 2000,
+    sched: [{ due: T0, amt: 10000 }, { due: D2, amt: 10000 }], newTenant: { name: 'قهوة الركن', contact: 'أحمد سالم', email: 'tn@cafe.sa', username: 'cafe.rukn' } };
+  throws(`apiLsAct('${cs}', 'lease', ${JSON.stringify(Object.assign({}, base, { value: 30000 }))})`, 'لا يساوي');
+  const id = run(`apiLsAct('${cs}', 'lease', ${JSON.stringify(Object.assign({}, base, { paidUpto: 1, doc: 'data:application/pdf;base64,AAAA', lics: [{ def: lg, number: '4030', expiry: D2 }] }))})`).id;
+  const L = run(`Db.get('Leases', '${id}')`); eq(run(`Orders.truthy(Db.get('Leases', '${id}').legacy)`), true, 'تاريخ سابق = عقد قائم');
+  eq(JSON.parse(L.sched)[0].paid ? 1 : 0, 1, 'سُددت حتى الدفعة 1'); eq(JSON.parse(L.docs).length, 1);
+  throws(`apiLsAct('${cs}', 'lease', ${JSON.stringify(Object.assign({}, base, { newTenant: { name: 'آخر', contact: 'س', email: 'x@y.sa' } }))})`, 'عقد ساري آخر');
+  throws(`apiLsAct('${cs}', 'doc', { lease: '${id}', file: 'data:application/pdf;base64,AAAA' })`, 'ما الذي تغيّر');
+  run(`apiLsAct('${cs}', 'doc', { lease: '${id}', file: 'data:application/pdf;base64,AAAA', note: 'ملحق ساعات العمل' })`);
+  eq(JSON.parse(run(`Db.get('Leases', '${id}').docs`)).length, 2, 'النسخة السابقة باقية');
+  // لا بريد ولا دخول قبل الإرسال
+  const n0 = sentMail.length;
+  run(`Db.withLock(function () { return Lease.daily(); })`); eq(sentMail.length, n0, 'لا تنبيه قبل إرسال بيانات الدخول');
+  const cr = run(`apiLsCreds('${cs}', '${L.tenant_id}')`); eq(cr.mailTo, 'tn@cafe.sa');
+  const tpw = (sentMail[sentMail.length - 1].to.html.match(/letter-spacing:3px[^>]*>([^<]+)</) || [])[1];
+  run(`Auth.changePassword(apiStaffLogin('cafe.rukn', '${tpw}').token, 'Cafe2026xx')`);
+  const tn = run(`apiStaffLogin('cafe.rukn', 'Cafe2026xx')`).token;
+  const tb = run(`apiEngBoot('${tn}')`); eq(tb.tn, true);
+  eq(tb.leases[0].value, undefined, 'لا قيمة للمستأجر'); eq(tb.leases[0].sched[1].amt, undefined, 'لا مبلغ للدفعة'); eq(tb.leases[0].sched[1].due, D2);
+  // الرخصة من المستأجر تنتظر الاعتماد
+  run(`apiTnAct('${tn}', 'lic', { lease: '${id}', room: '${sh[0]}', def: '${lb}', number: 'B-77', expiry: '${T1}', file: 'data:image/jpeg;base64,AAAA' })`);
+  const lic = run(`Db.find('LsLicenses', x => x.number === 'B-77')`); eq(lic.status, 'pending');
+  run(`apiLsAct('${cs}', 'licReview', { lease: '${id}', lic: '${lic.lic_id}', ok: true })`); eq(run(`Db.get('LsLicenses', '${lic.lic_id}').status`), 'ok');
+  // المراسلات: المحل إلزامي لذي المحلين، وإقرار الاطلاع
+  throws(`apiTnAct('${tn}', 'reply', { lease: '${id}', text: 'استفسار' })`, 'حدّد المحل');
+  run(`apiTnAct('${tn}', 'reply', { lease: '${id}', room: '${sh[1]}', text: 'استفسار عن المستودع' })`);
+  const nm = sentMail.length;
+  run(`apiLsAct('${cs}', 'msg', { lease: '${id}', chan: 'tn', text: 'جدّد الرخصة', due: '${D2}' })`); eq(sentMail.length, nm + 1, 'بريد للمستأجر');
+  const m = run(`Db.find('LsMsgs', x => x.text === 'جدّد الرخصة')`);
+  run(`apiTnAct('${tn}', 'ack', { lease: '${id}', msg: '${m.msg_id}' })`); eq(!!run(`Db.get('LsMsgs', '${m.msg_id}').seen_at`), true);
+  // مدير الفندق: يطّلع ويرسل ولا يعدّل
+  const gm = run(`apiStaffLogin('gm.warif', 'Gm2026xxx')`).token;
+  run(`apiLsAct('${gm}', 'msg', { lease: '${id}', chan: 'in', text: 'المحل يغلق مبكراً' })`);
+  throws(`apiLsAct('${gm}', 'pay', { lease: '${id}', n: 2, date: '${run(`rdate_(new Date(), 'yyyy-MM-dd')`)}' })`, 'لأخصائي العقود');
+  run(`apiLsAct('${cs}', 'pay', { lease: '${id}', n: 2, date: '${run(`rdate_(new Date(), 'yyyy-MM-dd')`)}', ref: 'حوالة 7' })`);
+  eq(run(`apiEngBoot('${tn}')`).leases[0].sched[1].paid !== '', true, 'المستأجر يرى «مسددة»');
+  // التنبيه اليومي بعد الإرسال: الرخصة العامة تنتهي بعد 3 أيام
+  const n1 = sentMail.length; run(`Lease.sendJobs(Db.withLock(function () { return Lease.daily(); }))`); eq(sentMail.length > n1, true, 'تنبيه الرخصة');
+  eq(run(`Db.all('Users').filter(u => u.role === 'tn').length`) >= 1, true);
+  eq(run(`apiAdmBoot('${adminTok}')`).users.some(u => u.role === 'tn'), false, 'المستأجر لا يظهر في مستخدمي الإدارة');
+});
+
 t('السرعة: rdate_ بتوقيت الرياض، وتدفئة الذاكرة المؤقتة ومشغّلها', () => {
   eq(run("rdate_('2026-12-11T21:30:00Z', 'yyyy-MM-dd')"), '2026-12-12'); eq(run("rdate_('2026-12-31T22:59:00Z', 'yyyy-MM')"), '2027-01');
   eq(run("rdate_(new Date('2026-03-05T06:07:00Z'), 'dd/MM HH:mm')"), '05/03 09:07'); eq(run("rdate_('2026-03-05T06:07:00Z', 'yyyy-MM-dd HH:mm')"), '2026-03-05 09:07');

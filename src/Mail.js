@@ -198,7 +198,7 @@ var Mail = (function () {
   /** رسالة بيانات الدخول: staff (كلمة مرور مؤقتة) · sup (يختار رقمه) · con (أرقام المتعهد). بطاقة ترحيب تحفّز على البدء */
   var ROLE_ = { admin: ['مشرف النظام', 'System admin'], engineer: ['مهندس الصيانة', 'Maintenance engineer'], management: ['الإدارة', 'Management'],
     gm: ['مدير الفندق', 'Hotel manager'], om: ['مدير التشغيل', 'Operations manager'], duty: ['المدير المناوب', 'Duty manager'], fo: ['مشرف المكاتب الأمامية', 'Front office supervisor'],
-    supmgr: ['مدير الإشراف', 'Supervision manager'], sup: ['مشرف ميداني', 'Field supervisor'], fin: ['المالية', 'Finance'] };
+    supmgr: ['مدير الإشراف', 'Supervision manager'], sup: ['مشرف ميداني', 'Field supervisor'], fin: ['المالية', 'Finance'], cs: ['أخصائي العقود', 'Contracts specialist'], tn: ['مستأجر', 'Tenant'] };
   /** ما يجده كل دور في أعوان: ثلاث فوائد قصيرة بالعربية والإنجليزية */
   var GAIN_ = {
     engineer: [['كل طلبات المتعهدين وقراراتها في شاشة واحدة', 'All contractor jobs and decisions on one screen'], ['المطابقة والختم بضغطة، والكشف جاهز للطباعة', 'Match and stamp in one tap; statements ready to print'], ['أداء كل متعهد لحظياً بالأرقام', 'Live, measurable contractor performance']],
@@ -206,6 +206,8 @@ var Mail = (function () {
     supmgr: [['خريطة المكافحة بحالة كل غرفة ومرفق', 'A pest map showing every room and facility'], ['بلاغ «متاحة» أو «إصابة» بضغطة لعدة مناطق', 'Flag “ready” or “infested” for many areas in one tap'], ['تقييم المتعهد والإجراء التصحيحي من مكانه', 'Rate the contractor and issue corrective actions in place']],
     management: [['لوحات أداء المتعهدين لكل الفنادق', 'Contractor performance dashboards across hotels'], ['المطالبات والسداد وأعمار المستحقات', 'Claims, payments and receivables ageing'], ['التقييمات الدورية جاهزة للاطلاع والطباعة', 'Periodic evaluations ready to view and print']],
     fin: [['المطالبات المعتمدة بانتظار السداد', 'Approved claims awaiting payment'], ['تسجيل السداد برقم الحوالة', 'Record payments with transfer number'], ['أعمار المستحقات لكل متعهد', 'Receivables ageing per contractor']],
+    cs: [['عقود المحلات ورخصها ودفعاتها في شاشة واحدة', 'Shop leases, licences and payments on one screen'], ['تنبيه قبل انتهاء الرخصة والعقد', 'Alerts before a licence or lease expires'], ['مراسلة موثقة مع المستأجر', 'Documented correspondence with the tenant']],
+    tn: [['عقدك وجدول دفعاتك ورخصك في صفحة واحدة', 'Your lease, payment schedule and licences on one page'], ['تنبيه قبل انتهاء أي رخصة', 'An alert before any licence expires'], ['طلباتك وتصاريح العمل مع إدارة الفندق موثقة', 'Your requests and work permits with the hotel, documented']],
     con: [['أعمالك مرتبة: الطارئ أولاً ثم الدور', 'Your jobs in order: urgent first, then by floor'], ['تقريرك يصل للمهندس فوراً بلا ورق', 'Your report reaches the engineer instantly, paperless'], ['أداؤك وتقييمك واضحان، و«تواصل معنا» مفتوح', 'Clear performance and ratings, and “Contact us” is always open']]
   };
   GAIN_.om = GAIN_.duty = GAIN_.fo = GAIN_.gm; GAIN_.sup = GAIN_.supmgr; GAIN_.admin = GAIN_.management;
@@ -290,7 +292,19 @@ var Mail = (function () {
     return { to: d.to, subject: 'أعوان · تعديل على عقدكم · ' + d.title, html: html, text: text };
   }
 
-  return { rfq: rfq, notice: notice, send: send, fromOf: fromAddr_, setFrom: setFrom, creds: creds, change: change };
+  /** إشعار قصير بهوية نوازي (المستأجر): الرأس · العنوان · الأسطر · زر */
+  function note(d) {
+    var lines = (d.lines || []).map(function (x) { return '<p style="margin:6px 0;font-size:14px;color:' + INK + '">' + esc(x) + '</p>'; }).join('');
+    var btn = d.url ? '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0 0"><tr><td align="center" style="background:' + NAVY + ';border-radius:10px"><a href="' + esc(d.url) + '" style="display:block;padding:12px 18px;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px">' + esc(d.cta || 'افتح أعوان') + ' ←</a></td></tr></table>' : '';
+    return '<div dir="rtl" style="background:' + SAND + ';padding:22px 10px;font-family:' + FONT + '">' +
+      '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid ' + BEIGE + '">' +
+      '<tr><td style="background:' + NAVY + ';padding:14px 22px;color:#ffffff;font-weight:bold;font-size:16px">أعوان <span style="color:' + GOLD + ';font-size:12px;font-weight:normal">· شركاء في الإنجاز</span></td></tr>' +
+      '<tr><td style="padding:20px 24px;line-height:1.8"><div style="color:' + KHAKI + ';font-size:12px">' + esc(d.head || '') + '</div>' +
+      '<div style="color:' + NAVY + ';font-size:19px;font-weight:bold;margin:4px 0 8px">' + esc(d.title || '') + '</div>' + lines + btn + '</td></tr>' +
+      '<tr><td style="border-top:1px solid ' + BEIGE + ';padding:10px 22px;font-size:11px;color:' + KHAKI + ';text-align:center">للمساعدة: <span dir="ltr">' + SUPPORT_ + '</span></td></tr></table></div>';
+  }
+
+  return { rfq: rfq, notice: notice, send: send, fromOf: fromAddr_, setFrom: setFrom, creds: creds, change: change, note: note };
 })();
 
 /** يُشغَّل مرة واحدة من محرر السكربت بحساب الصيانة لمنح إذن إرسال البريد */
