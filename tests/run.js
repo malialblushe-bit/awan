@@ -2181,7 +2181,7 @@ t('عقود المحلات: الأنشطة والرخص، العقد بمحلي�
   const act2 = run(`apiLsAct('${cs}', 'def', { kind: 'act', ar: 'تخزين', lics: [] })`).id;
   const T0 = run(`rdate_(new Date(Date.now() - 200 * 864e5), 'yyyy-MM-dd')`), T1 = run(`rdate_(new Date(Date.now() + 165 * 864e5), 'yyyy-MM-dd')`), D2 = run(`rdate_(new Date(Date.now() + 3 * 864e5), 'yyyy-MM-dd')`);
   const base = { hotel: HID, units: [{ r: sh[0], a: act }, { r: sh[1], a: act2 }], start: T0, end: T1, value: 20000, deposit: 2000,
-    sched: [{ due: T0, amt: 10000 }, { due: D2, amt: 10000 }], newTenant: { name: 'قهوة الركن', contact: 'أحمد سالم', email: 'tn@cafe.sa', username: 'cafe.rukn' } };
+    sched: [{ due: T0, amt: 10000 }, { due: D2, amt: 10000 }], newTenant: { name: 'قهوة الركن', contact: 'أحمد سالم', email: 'tn@cafe.sa', username: '' } };
   throws(`apiLsAct('${cs}', 'lease', ${JSON.stringify(Object.assign({}, base, { value: 30000 }))})`, 'لا يساوي');
   const id = run(`apiLsAct('${cs}', 'lease', ${JSON.stringify(Object.assign({}, base, { paidUpto: 1, doc: 'data:application/pdf;base64,AAAA', lics: [{ def: lg, number: '4030', expiry: D2 }] }))})`).id;
   const L = run(`Db.get('Leases', '${id}')`); eq(run(`Orders.truthy(Db.get('Leases', '${id}').legacy)`), true, 'تاريخ سابق = عقد قائم');
@@ -2195,8 +2195,8 @@ t('عقود المحلات: الأنشطة والرخص، العقد بمحلي�
   run(`Db.withLock(function () { return Lease.daily(); })`); eq(sentMail.length, n0, 'لا تنبيه قبل إرسال بيانات الدخول');
   const cr = run(`apiLsCreds('${cs}', '${L.tenant_id}')`); eq(cr.mailTo, 'tn@cafe.sa');
   const tpw = (sentMail[sentMail.length - 1].to.html.match(/letter-spacing:3px[^>]*>([^<]+)</) || [])[1];
-  run(`Auth.changePassword(apiStaffLogin('cafe.rukn', '${tpw}').token, 'Cafe2026xx')`);
-  const tn = run(`apiStaffLogin('cafe.rukn', 'Cafe2026xx')`).token;
+  run(`Auth.changePassword(apiStaffLogin('tn@cafe.sa', '${tpw}').token, 'Cafe2026xx')`);
+  const tn = run(`apiStaffLogin('tn@cafe.sa', 'Cafe2026xx')`).token;
   const tb = run(`apiEngBoot('${tn}')`); eq(tb.tn, true);
   eq(tb.leases[0].value, undefined, 'لا قيمة للمستأجر'); eq(tb.leases[0].sched[1].amt, undefined, 'لا مبلغ للدفعة'); eq(tb.leases[0].sched[1].due, D2);
   // الرخصة من المستأجر تنتظر الاعتماد

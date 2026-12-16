@@ -278,7 +278,7 @@ var Lease = (function () {
       var em = emails_(tn.email)[0] || ''; if (!em) throw new Error('اكتب بريد ضابط الاتصال: إليه تُرسل بيانات الدخول والإشعارات.');
       if (!String(tn.contact || '').trim()) throw new Error('اكتب اسم ضابط الاتصال.');
       if (Db.find('Tenants', function (t) { return String(t.name).trim() === nm; })) throw new Error('المستأجر مسجل من قبل: اختره من القائمة.');
-      var cu = Auth.createUser(String(tn.contact).trim(), 'tn', String(tn.username || '').trim(), em, '');
+      var cu = Auth.createUser(String(tn.contact).trim(), 'tn', '', em, '');
       tid = Db.insert('Tenants', { name: nm, cr: String(tn.cr || '').trim(), vat: String(tn.vat || '').trim(), contact: String(tn.contact).trim(), phone: String(tn.phone || '').trim(), email: em, user_id: cu.user.user_id, active: true, created_at: new Date(), created_by: by.name }).tenant_id;
     } else if (!Db.get('Tenants', tid)) throw new Error('المستأجر غير موجود.');
 
