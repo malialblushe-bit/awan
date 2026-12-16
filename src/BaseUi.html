@@ -99,30 +99,62 @@ var MY={
   var seen={};return it.filter(function(x){var k=x[2].id+'|'+x[1];if(seen[k])return false;seen[k]=1;return true})},
  extra:function(){var b=W.b||{},r=[],ca=(b.cas||[]).filter(function(c){return c.status==='responded'}).length,nt=(b.notes||[]).filter(function(n){return !n.seen}).length;
   if(ca)r.push(['ca','إجراءات تصحيحية ردّ عليها المتعهد',ca]);if(nt)r.push(['nt','ملاحظات جديدة',nt]);return r},
- count:function(){return MY.items().length+MY.extra().reduce(function(a,x){return a+x[2]},0)},
+ // النموذج (قرار صاحب المشروع 16 ديسمبر، المقترح «ج»): بطاقة واحدة لكل عملية وأسبابها وسوم عليها، والعاجل أولاً،
+ // والمتشابه مجمّع بعدده؛ والمطابقة من الصفحة نفسها («مطابق» بالرضا) أو «مطابقة جماعية».
+ model:function(){var by={},L=[];MY.items().forEach(function(x){var o=x[2],e=by[o.id];if(!e){e=by[o.id]={o:o,r:[],red:0,k:x[3]};L.push(e)}
+   if(e.r.indexOf(x[1])===-1)e.r.push(x[1]);if(/8E3A2E/i.test(x[0]))e.red=1;if(e.k==='matching'&&x[3]!=='matching')e.k=x[3]});
+  var now=L.filter(function(e){return e.red}),rest=L.filter(function(e){return !e.red}),G={},GL=[];
+  rest.forEach(function(e){var g=e.k==='prj'?'أمر عمل مشروع بانتظار مطابقتك':e.r[0];if(!G[g]){G[g]=[];GL.push(g)}G[g].push(e)});
+  GL.sort(function(a,b){return (a==='بانتظار مطابقتك')-(b==='بانتظار مطابقتك')});
+  return {now:now,groups:GL.map(function(g){return {t:g,L:G[g]}}),n:L.length}},
+ count:function(){return MY.model().n+MY.extra().reduce(function(a,x){return a+x[2]},0)},
  label:function(){var n=MY.count();return 'مهامي'+(n?' ('+n+')':'')},
  go:function(id,k){var o=(W.b.orders||[]).filter(function(x){return x.id===id})[0];if(!o)return;
   if(k==='prj'&&typeof PRJ!=='undefined'){W.tab='prj';W.sel=id;return render()}
   W.tab='ops';W.ov='ops';W.q=k==='late'||k==='open'?'open':k;W.sel=id;render()},
- view:function(){var I=MY.items(),E=MY.extra(),b=W.b;
-  var h='<div class="stack" style="max-width:920px"><div class="row" style="align-items:baseline"><h2 style="margin:0;font-size:var(--fs-l)">'+T('مهامي')+'</h2><span class="small muted">'+dmy(Date.now())+'</span></div>';
-  if(!I.length&&!E.length)h+='<div class="ops-empty">✓ '+T('لا شيء ينتظرك في الخدمات الفنية.')+'</div>';
-  if(I.length||E.length){h+='<div class="card stack" style="gap:0;padding:6px 14px"><h3 style="margin:8px 0;font-size:var(--fs-m)">'+T('الخدمات الفنية')+' <span class="small muted">'+(I.length+E.reduce(function(a,x){return a+x[2]},0))+'</span></h3>';
-   I.forEach(function(x){var o=x[2];h+='<div class="my-row"><i style="background:'+x[0]+'"></i><div style="flex:1;min-width:0"><b>'+T(x[1])+'</b><span class="small muted" data-nt="1">'+esc(o.id)+' · '+esc(o.title||'')+' · '+esc([o.hotel,o.loc].filter(Boolean).join(' · '))+'</span></div><button class="btn btn-o sm" data-id="'+o.id+'" data-k="'+x[3]+'" onclick="MY.go(this.dataset.id,this.dataset.k)">'+T('افتح')+'</button></div>'});
-   E.forEach(function(x){h+='<div class="my-row"><i style="background:var(--goldD)"></i><div style="flex:1"><b>'+T(x[1])+'</b></div><b style="font-size:var(--fs-m)">'+x[2]+'</b><button class="btn btn-o sm" onclick="W.tab=\'ops\';W.ov=\'ops\';W.q=\''+x[0]+'\';W.sel=null;render()">'+T('افتح')+'</button></div>'});
-   h+='</div>'}
-  h+='<div id="myMods"></div>';
+ nm:function(o){var l=o.loc&&o.loc!=='—'?o.loc:'';return (o.type==='el'&&o.equip)||l||o.title||o.id},
+ quick:function(o){return o.status==='matching'&&o.type!=='pj'&&!(o.type==='sf'&&(o.sev==='cr'||o.sev==='md')&&o.kind!=='periodic'&&o.kind!=='report')},
+ bulk:function(){var ids={};(W.b.orders||[]).filter(MY.quick).forEach(function(o){ids[o.id]=true});W.tab='ops';W.ov='ops';W.q='matching';W.sel=null;W.bk={ids:ids,sat:'good'};render()},
+ close:function(id,sat){call('apiEngBulkClose',S.tok,[id],sat).then(function(r){W.b=r.boot;MY.pk=null;stampFx({label:'مطابق',name:W.b.me.name,role:W.b.me.role,date:Date.now()});toast(T('أُغلقت بعد المطابقة.'));render()})},
+ sum:function(L){var c={},k=[];L.forEach(function(e){var n=MY.nm(e.o);if(!c[n]){c[n]=0;k.push(n)}c[n]++});
+  return k.slice(0,4).map(function(n){return esc(n)+(c[n]>1?' ×'+c[n]:'')}).join(' · ')+(k.length>4?' · …':'')},
+ tags:function(e){return e.r.map(function(t,i){return '<span class="my-tag'+(e.red&&i===0?' r':'')+'">'+T(t)+'</span>'}).join('')},
+ meta:function(o){return '<span class="small muted my-meta"><span dir="ltr">'+esc(o.id)+'</span> · '+esc([o.title!==MY.nm(o)?o.title:'',o.hotel].filter(Boolean).join(' · '))+(o.created?' · '+ago(o.created):'')+'</span>'},
+ row:function(e){var o=e.o,h='<div class="my-row"><div style="flex:1;min-width:0"><b>'+esc(MY.nm(o))+'</b>'+MY.meta(o)+'</div>';
+  if(MY.quick(o)&&!e.red){if(MY.pk===o.id)h+='<div class="my-sat"><span class="small muted">'+T('رضاك؟')+'</span>'+[['good','راضٍ'],['ok','مقبول'],['bad','غير راضٍ']].map(function(x){return '<button class="chip" onclick="MY.close(\''+o.id+'\',\''+x[0]+'\')">'+T(x[1])+'</button>'}).join('')+'<button class="btn btn-o sm" onclick="MY.pk=null;render()" aria-label="'+T('إلغاء')+'">×</button></div>';
+   else h+='<button class="btn btn-p sm" onclick="MY.pk=\''+o.id+'\';render()">✓ '+T('مطابق')+'</button>'}
+  return h+'<button class="btn btn-o sm" onclick="MY.go(\''+o.id+'\',\''+e.k+'\')">'+T('افتح')+'</button></div>'},
+ view:function(){var M=MY.model(),E=MY.extra();MY.ex=MY.ex||{};
+  var h='<div class="stack my" style="max-width:920px"><div class="row" style="align-items:baseline"><h2 style="margin:0;font-size:var(--fs-l)">'+T('مهامي')+'</h2><span class="small muted">'+dmy(Date.now())+'</span></div>';
+  if(!M.n&&!E.length)h+='<div class="ops-empty">✓ '+T('لا شيء ينتظرك في الخدمات الفنية.')+'</div>';
+  M.now.forEach(function(e){var o=e.o;h+='<div class="card my-hot"><div class="my-hd"><div style="flex:1;min-width:0"><div class="my-tags">'+MY.tags(e)+'</div><b class="my-ttl">'+esc(MY.nm(o))+'</b>'+MY.meta(o)+'</div><button class="btn btn-p" onclick="MY.go(\''+o.id+'\',\''+e.k+'\')">'+T('تصرّف')+'</button></div></div>'});
+  M.groups.forEach(function(g){var L=g.L,m=g.t==='بانتظار مطابقتك',nq=L.filter(function(e){return MY.quick(e.o)}).length,op=MY.ex[g.t]||L.length===1;
+   h+='<div class="card my-grp"><div class="my-hd"><div style="flex:1;min-width:0"><b class="my-ttl">'+T(g.t)+' <span class="my-n">'+L.length+'</span></b><span class="small muted my-meta">'+MY.sum(L)+'</span></div>'+(m&&nq>1?'<button class="btn btn-o" onclick="MY.bulk()">'+T('مطابقة جماعية')+'</button>':'')+'</div>';
+   if(L.length>1)h+='<button class="my-more" data-g="'+esc(g.t)+'" onclick="MY.ex[this.dataset.g]=!MY.ex[this.dataset.g];render()">'+(op?'▾ '+T('طي'):'▸ '+F(T('عرض الكل ({0})'),L.length))+'</button>';
+   if(op)h+='<div class="my-list">'+L.map(MY.row).join('')+'</div>';
+   h+='</div>'});
+  h+='<div id="myMods">'+(E.length?MY.chips(E.map(function(x){return '<button class="my-chip" onclick="W.tab=\'ops\';W.ov=\'ops\';W.q=\''+x[0]+'\';W.sel=null;render()">'+T(x[1])+' <b>'+x[2]+'</b></button>'}).join('')):'')+'</div>';
   return h+'</div>'},
+ chips:function(x){return '<div class="card my-oth"><span class="small muted">'+T('في الوحدات الأخرى')+'</span><div class="my-chips">'+x+'</div></div>'},
  // بقية الوحدات: من شارات الشريط نفسه (ما يحسبه كل موديول لنفسه)، فلا قراءة إضافية من الخادم
  mods:function(){var box=document.getElementById('myMods'),rail=document.querySelector('#app .rail.staff');if(!box||!rail)return;
   var rows=[].slice.call(rail.querySelectorAll(':scope>button')).filter(function(bt){return bt.querySelector('.rb')&&!/مهامي|My tasks|الخدمات الفنية|Technical services/.test(bt.textContent)});
-  if(!rows.length)return;
-  box.innerHTML='<div class="card stack" style="gap:0;padding:6px 14px"><h3 style="margin:8px 0;font-size:var(--fs-m)">'+T('في الوحدات الأخرى')+'</h3>'+rows.map(function(bt,i){var n=bt.querySelector('.rb').textContent,lbl=(bt.querySelector('span')||bt).textContent;return '<div class="my-row"><i style="background:var(--goldD)"></i><div style="flex:1"><b>'+esc(lbl)+'</b></div><b style="font-size:var(--fs-m)">'+esc(n)+'</b><button class="btn btn-o sm" data-i="'+i+'">'+T('افتح')+'</button></div>'}).join('')+'</div>';
-  [].slice.call(box.querySelectorAll('button[data-i]')).forEach(function(x){x.onclick=function(){rows[+x.dataset.i].click()}})}};
+  if(!rows.length)return;var E=MY.extra();
+  box.innerHTML=MY.chips(E.map(function(x){return '<button class="my-chip" data-q="'+x[0]+'">'+T(x[1])+' <b>'+x[2]+'</b></button>'}).join('')+rows.map(function(bt,i){return '<button class="my-chip" data-i="'+i+'">'+esc((bt.querySelector('span')||bt).textContent)+' <b>'+esc(bt.querySelector('.rb').textContent)+'</b></button>'}).join(''));
+  [].slice.call(box.querySelectorAll('button[data-i]')).forEach(function(x){x.onclick=function(){rows[+x.dataset.i].click()}});
+  [].slice.call(box.querySelectorAll('button[data-q]')).forEach(function(x){x.onclick=function(){W.tab='ops';W.ov='ops';W.q=x.dataset.q;W.sel=null;render()}})}};
 (function(){var a0=NAV.apply;NAV.apply=function(){a0();if(W.tab==='my')try{MY.mods()}catch(e){}}})();
 // الصفحة الأولى بعد الدخول «مهامي» لمن له عمليات (مرة واحدة لكل جلسة؛ بعدها يبقى حيث اختار)
 (function(){var r0=W.render;W.render=function(){if(!W._my&&W.b&&W.b.orders&&!W.b.cs&&!W.b.tn&&!isLD()){W._my=1;if(W.tab==='ops')W.tab='my'}return r0.apply(this,arguments)}})();
 if(typeof ICO!=='undefined')ICO.my='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg>';
-(function(){var D={"مهامي":"My tasks","لا شيء ينتظرك في الخدمات الفنية.":"Nothing waiting for you in technical services.","الخدمات الفنية":"Technical services","في الوحدات الأخرى":"In other modules","افتح":"Open","بانتظار مطابقتك":"Awaiting your match","أمر عمل مشروع بانتظار مطابقتك":"Project work order awaiting your match","إجراءات تصحيحية ردّ عليها المتعهد":"Corrective actions answered by contractor","ملاحظات جديدة":"New notes","العقود":"Contracts"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
+(function(){var D={"مهامي":"My tasks","لا شيء ينتظرك في الخدمات الفنية.":"Nothing waiting for you in technical services.","الخدمات الفنية":"Technical services","في الوحدات الأخرى":"In other modules","افتح":"Open","بانتظار مطابقتك":"Awaiting your match","أمر عمل مشروع بانتظار مطابقتك":"Project work order awaiting your match","إجراءات تصحيحية ردّ عليها المتعهد":"Corrective actions answered by contractor","ملاحظات جديدة":"New notes","تصرّف":"Act","مطابق":"Matched","رضاك؟":"Satisfied?","راضٍ":"Satisfied","مقبول":"Acceptable","غير راضٍ":"Not satisfied","مطابقة جماعية":"Bulk match","طي":"Collapse","عرض الكل ({0})":"Show all ({0})","أُغلقت بعد المطابقة.":"Closed after matching.","صيانة دورية":"Periodic maintenance","العقود":"Contracts"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 </script>
-<style>.my-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--bd)}.my-row:first-of-type{border-top:0}.my-row>i{width:8px;height:8px;border-radius:999px;flex:0 0 8px}.my-row b{font-weight:600}.my-row .small{display:block}</style>
+<style>.my-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--bd);flex-wrap:wrap}.my-row b{font-weight:600}
+.my-meta{display:block;margin-top:2px}.my-hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.my-ttl{font-size:var(--fs-m);font-weight:600;display:block}
+.my-hot{border-color:var(--redD);border-inline-start:4px solid var(--redD);padding:14px 16px}.my-grp{padding:12px 16px}
+.my-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.my-tag{font-size:var(--fs-xs);padding:2px 8px;border-radius:999px;background:var(--mist);color:var(--ink2)}.my-tag.r{background:var(--redD);color:#fff}
+.my-n{font-size:var(--fs-s);background:var(--mist);border-radius:999px;padding:1px 8px;margin-inline-start:4px;font-variant-numeric:tabular-nums}
+.my-more{background:none;border:0;color:var(--muted);font:inherit;font-size:var(--fs-s);padding:8px 0 0;cursor:pointer;min-height:32px}.my-list{margin-top:6px}
+.my-sat{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.my-oth{padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.my-chips{display:flex;gap:8px;flex-wrap:wrap}
+.my-chip{border:1px solid var(--bd);background:var(--card);color:var(--navy);border-radius:999px;padding:6px 12px;font:inherit;font-size:var(--fs-s);cursor:pointer;min-height:36px}.my-chip b{color:var(--goldD);margin-inline-start:4px}
+@media(max-width:600px){.my-row>div:first-child,.my-hd>div:first-child{flex:1 1 100% !important}.my-row{gap:8px}.my-hd>.btn{flex:1}.my-row>.btn-p{flex:1}}</style>
