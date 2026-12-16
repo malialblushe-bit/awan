@@ -8,7 +8,8 @@
  */
 var Lease = (function () {
   var SHOP = 'محلات تجارية', DAY = 864e5;
-  var EDIT = ['admin', 'cs'], VIEW = ['admin', 'cs', 'gm', 'om', 'duty', 'management'];
+  var EDIT = ['admin', 'cs'], VIEW = ['admin', 'cs', 'gm', 'om', 'duty', 'management', 'engineer', 'fo'];
+  var ENG = ['admin', 'engineer'], VIOL = ['admin', 'cs', 'gm'], RCAT = { ct: ['admin', 'cs'], tc: ['admin', 'engineer'], or: ['admin', 'fo', 'duty'] };
   var WARN_LIC = 30, WARN_END = 30, WARN_PAY = 7;
 
   function ms(v) { return Orders.ms(v); }
@@ -37,7 +38,7 @@ var Lease = (function () {
     var a = J(l.log, []); a.push({ at: Date.now(), by: by.name, role: by.role, act: act, note: note || '' });
     return JSON.stringify(a.slice(-200));
   }
-  function defs_() { return Db.all('LsDefs').map(function (d) { return { id: d.def_id, kind: d.kind, ar: String(d.ar || ''), en: String(d.en || ''), issuer: String(d.issuer || ''), general: Orders.truthy(d.general), lics: csv(d.lics), active: String(d.active).toUpperCase() !== 'FALSE' }; }); }
+  function defs_() { return Db.all('LsDefs').map(function (d) { return { id: d.def_id, kind: d.kind, ar: String(d.ar || ''), en: String(d.en || ''), issuer: String(d.issuer || ''), general: Orders.truthy(d.general), lics: csv(d.lics), cat: String(d.cat || ''), clause: String(d.clause || '').replace(/^'/, ''), active: String(d.active).toUpperCase() !== 'FALSE' }; }); }
   function tenantUser_(t) { return t && t.user_id ? Db.get('Users', t.user_id) : null; }
   function live_(t) { var u = tenantUser_(t); return !!(u && u.sent_at && String(u.active).toUpperCase() !== 'FALSE'); }
 
@@ -47,7 +48,7 @@ var Lease = (function () {
       value: tn ? undefined : (l.value === '' ? '' : Number(l.value) || 0), deposit: tn ? undefined : (l.deposit === '' ? '' : Number(l.deposit) || 0),
       sched: J(l.sched, []).map(function (p) { return tn ? { n: p.n, due: p.due, paid: p.paid || '' } : p; }),
       docs: tn ? J(l.docs, []).slice(-1).map(function (d) { return { v: d.v, id: d.id, at: d.at }; }) : J(l.docs, []),
-      status: l.status || '', legacy: Orders.truthy(l.legacy), log: tn ? undefined : J(l.log, []), created: ms(l.created_at), endNote: l.end_note || '' };
+      obl: J(l.obl, []), status: l.status || '', legacy: Orders.truthy(l.legacy), log: tn ? undefined : J(l.log, []), created: ms(l.created_at), endNote: l.end_note || '' };
   }
   function packLic_(x) { return { id: x.lic_id, lease: x.lease_id, room: x.room_id || '', def: x.def_id, number: String(x.number || ''), expiry: dStr_(x.expiry), file: x.file || '', status: x.status || 'ok', note: x.note || '', by: x.by_name || '', at: ms(x.at), okBy: x.ok_by || '' }; }
   function packMsg_(m) { return { id: m.msg_id, lease: m.lease_id, chan: m.chan, side: m.side, by: m.by_name || '', role: m.by_role || '', text: String(m.text || ''), files: csv(m.files), due: dStr_(m.due), seen: ms(m.seen_at), reply: m.reply_of || '', room: m.room_id || '', at: ms(m.at), done: ms(m.done_at) }; }
@@ -75,9 +76,23 @@ var Lease = (function () {
       shops: shops_(hids), defs: defs_(), tenants: tenants,
       leases: leases.map(function (l) { return packLease_(l); }),
       lics: Db.all('LsLicenses', function (x) { return ids[x.lease_id]; }).map(packLic_),
-      msgs: Db.all('LsMsgs', function (m) { return ids[m.lease_id]; }).map(packMsg_)
+      msgs: Db.all('LsMsgs', function (m) { return ids[m.lease_id]; }).map(packMsg_),
+      can2: { eng: ENG.indexOf(s.role) !== -1, viol: VIOL.indexOf(s.role) !== -1, cats: Object.keys(RCAT).filter(function (k) { return RCAT[k].indexOf(s.role) !== -1; }) },
+      guide: guides_(), permits: Db.all('LsPermits', function (x) { return ids[x.lease_id]; }).map(packPermit_),
+      reports: Db.all('LsReports', function (x) { return ids[x.lease_id]; }).map(packRep_),
+      viols: Db.all('LsViols', function (x) { return ids[x.lease_id]; }).map(packViol_),
+      rounds: Db.all('LsRounds', function (x) { return hids.indexOf(x.hotel_id) !== -1 && ms(x.at) >= Date.now() - 120 * DAY; }).map(packRound_),
+      acks: Db.all('Tenants').reduce(function (o, t) { if (tids[t.tenant_id]) o[t.tenant_id] = J(t.guide_ack, {}); return o; }, {})
     };
   }
+  function guides_() { return Db.all('LsGuide').map(function (g) { return { id: g.guide_id, v: Number(g.v) || 0, file: g.file, note: String(g.note || ''), by: g.by_name || '', at: ms(g.at) }; }).sort(function (a, b) { return a.v - b.v; }); }
+  function packPermit_(x) { return { id: x.permit_id, lease: x.lease_id, room: x.room_id || '', title: String(x.title || ''), start: dStr_(x.start), end: dStr_(x.end), exName: String(x.ex_name || ''), exPhone: String(x.ex_phone || ''),
+    acts: J(x.acts, []), mats: J(x.mats, []), files: csv(x.files), note: String(x.note || ''), terms: J(x.terms, []), tfree: String(x.tfree || ''), status: x.status, engNote: String(x.eng_note || ''), engBy: x.eng_by || '', engAt: ms(x.eng_at),
+    acc: ms(x.acc_at), hand: ms(x.hand_at), closed: ms(x.close_at), log: J(x.log, []), at: ms(x.created_at) }; }
+  function packRep_(x) { return { id: x.rep_id, lease: x.lease_id, kind: x.kind, items: J(x.items, []), note: String(x.note || ''), by: x.by_name || '', role: x.by_role || '', at: ms(x.at), ack: ms(x.ack_at) }; }
+  function packViol_(x) { return { id: x.viol_id, lease: x.lease_id, room: x.room_id || '', type: String(x.type || ''), level: x.level || 'warn', clause: String(x.clause || '').replace(/^'/, ''), note: String(x.note || ''), photos: csv(x.photos),
+    status: x.status, src: x.src || '', by: x.by_name || '', role: x.by_role || '', at: ms(x.at), sent: ms(x.sent_at), seen: ms(x.seen_at), closeNote: String(x.close_note || '') }; }
+  function packRound_(x) { return { id: x.round_id, hotel: x.hotel_id, cat: x.cat, month: String(x.month || '').replace(/^'/, '').slice(0, 7), res: J(x.res, {}), by: x.by_name || '', role: x.by_role || '', at: ms(x.at) }; }
 
   function tnBoot(s) {
     var t = Db.find('Tenants', function (x) { return x.user_id === s.id; });
@@ -93,7 +108,11 @@ var Lease = (function () {
       hotels: Object.keys(hs).map(function (h) { return { id: h, name: hs[h] }; }), shops: Object.keys(rooms).map(function (k) { return rooms[k]; }),
       defs: defs_(), leases: leases.map(function (l) { return packLease_(l, true); }),
       lics: Db.all('LsLicenses', function (x) { return ids[x.lease_id] && x.status !== 'old'; }).map(packLic_),
-      msgs: Db.all('LsMsgs', function (m) { return ids[m.lease_id] && m.chan === 'tn'; }).map(packMsg_)
+      msgs: Db.all('LsMsgs', function (m) { return ids[m.lease_id] && m.chan === 'tn'; }).map(packMsg_),
+      guide: guides_().slice(-1)[0] || null, ack: J(t.guide_ack, {}),
+      permits: Db.all('LsPermits', function (x) { return ids[x.lease_id]; }).map(packPermit_),
+      reports: Db.all('LsReports', function (x) { return ids[x.lease_id]; }).map(packRep_),
+      viols: Db.all('LsViols', function (x) { return ids[x.lease_id] && (x.status === 'sent' || x.status === 'closed'); }).map(packViol_)
     };
   }
 
@@ -115,14 +134,17 @@ var Lease = (function () {
     d = d || {};
     var by = me_(s), edit = canEdit(s);
     var need = function () { if (!edit) throw new Error('هذا الإجراء لأخصائي العقود.'); };
+    if (X_[action]) return X_[action](s, by, d, need);
 
     if (action === 'def') {
       need();
       var ar = String(d.ar || '').trim(); if (!ar) throw new Error('اكتب الاسم.');
-      if (['lic', 'act'].indexOf(d.kind) === -1) throw new Error('نوع غير معروف.');
+      if (['lic', 'act', 'hov', 'vio', 'rnd'].indexOf(d.kind) === -1) throw new Error('نوع غير معروف.');
+      if (d.kind === 'rnd' && !RCAT[d.cat]) throw new Error('اختر فئة البند.');
       if (Db.find('LsDefs', function (x) { return x.kind === d.kind && String(x.ar).trim() === ar && x.def_id !== d.id; })) throw new Error('موجود من قبل: ' + ar);
       var rec = { kind: d.kind, ar: ar, en: String(d.en || '').trim(), issuer: d.kind === 'lic' ? String(d.issuer || '').trim() : '', general: d.kind === 'lic' && !!d.general,
-        lics: d.kind === 'act' ? (d.lics || []).filter(function (x) { var y = Db.get('LsDefs', x); return y && y.kind === 'lic'; }).join(',') : '', active: d.active !== false };
+        lics: d.kind === 'act' ? (d.lics || []).filter(function (x) { var y = Db.get('LsDefs', x); return y && y.kind === 'lic'; }).join(',') : '', active: d.active !== false,
+        cat: d.kind === 'rnd' ? d.cat : '', clause: d.kind === 'rnd' || d.kind === 'vio' ? String(d.clause || '').trim() : '' };
       if (d.id) { if (!Db.get('LsDefs', d.id)) throw new Error('غير موجود.'); Db.update('LsDefs', d.id, rec); return { id: d.id }; }
       return { id: Db.insert('LsDefs', rec).def_id };
     }
@@ -307,7 +329,13 @@ var Lease = (function () {
     d = d || {};
     var t = Db.find('Tenants', function (x) { return x.user_id === s.id; }); if (!t) throw new Error('لا يوجد عقد مرتبط بحسابك.');
     var u = Db.get('Users', s.id) || {}, by = { id: s.id, name: u.name || t.contact || t.name, role: 'tn' };
+    if (action === 'guideAck') {
+      var g = guides_().slice(-1)[0]; if (!g) throw new Error('لا دليل مرفوع.');
+      var ak = J(t.guide_ack, {}); if (!ak[g.v]) { ak[g.v] = Date.now(); Db.update('Tenants', t.tenant_id, { guide_ack: JSON.stringify(ak) }); }
+      return {};
+    }
     var l = leaseOf_(d.lease); if (l.tenant_id !== t.tenant_id) throw new Error('هذا العقد ليس لك.');
+    if (TX_[action]) return TX_[action](t, by, l, d);
     if (action === 'ack') {
       var m = Db.get('LsMsgs', d.msg); if (!m || m.lease_id !== l.lease_id || m.chan !== 'tn' || m.side !== 'us') throw new Error('الرسالة غير موجودة.');
       if (!m.seen_at) Db.update('LsMsgs', m.msg_id, { seen_at: new Date() });
@@ -332,6 +360,180 @@ var Lease = (function () {
     }
     throw new Error('إجراء غير معروف.');
   }
+
+  // ───────── المرحلة الثالثة والرابعة: الدليل · الالتزامات · تصاريح العمل · المحاضر · المخالفات · الجولة ─────────
+  function plog_(x, by, act, note) { var a = J(x.log, []); a.push({ at: Date.now(), by: by.name, role: by.role, act: act, note: note || '' }); return JSON.stringify(a.slice(-100)); }
+  function roomIn_(l, room, must) {
+    var u = J(l.units, []);
+    if (room && !u.some(function (x) { return x.r === room; })) throw new Error('المحل ليس في هذا العقد.');
+    if (!room && must && u.length > 1) throw new Error('حدّد المحل.');
+    return room || (u.length === 1 ? u[0].r : '');
+  }
+  function addMonths_(d, n) { var p = d.split('-').map(Number), dt = new Date(Date.UTC(p[0], p[1] - 1 + n, p[2])); return dt.toISOString().slice(0, 10); }
+  function permit_(id, l) { var p = Db.get('LsPermits', id); if (!p || (l && p.lease_id !== l.lease_id)) throw new Error('التصريح غير موجود.'); return p; }
+  var TERMS_OK = 30;
+
+  var X_ = {
+    /** دليل المؤجر: إصدار جديد بملاحظة ما تغيّر (يُطلب إقرار المستأجرين به من جديد) */
+    guide: function (s, by, d, need) {
+      need(); if (!d.file) throw new Error('أرفق ملف الدليل.');
+      var g = guides_(), v = g.length ? g[g.length - 1].v + 1 : 1;
+      if (v > 1 && !String(d.note || '').trim()) throw new Error('اكتب ما الذي تغيّر في هذا الإصدار.');
+      Db.insert('LsGuide', { v: v, file: d.file, note: String(d.note || '').trim(), by_name: by.name, at: new Date() });
+      return { v: v };
+    },
+    /** التزامات الطرفين لعقد: القائمة كاملة (الخاص بالعقد فقط؛ العام في دليل المؤجر) */
+    obls: function (s, by, d, need) {
+      need(); var l = leaseOf_(d.lease); inScope_(s, l);
+      var old = J(l.obl, []), out = (d.list || []).map(function (o, i) {
+        var t = String(o.t || '').trim(); if (!t) throw new Error('اكتب نص الالتزام ' + (i + 1) + '.');
+        var k = ['cont', 'due', 'once'].indexOf(o.k) !== -1 ? o.k : 'cont', due = k === 'cont' ? '' : vDate_(o.due, 'موعد الالتزام ' + (i + 1));
+        var prev = old.filter(function (x) { return x.i === o.i; })[0] || {};
+        return { i: o.i || ('o' + Date.now().toString(36) + i), p: o.p === 'us' ? 'us' : 'tn', c: String(o.c || '').trim(), t: t, k: k, due: due, every: k === 'due' ? Math.max(0, Math.min(60, Number(o.every) || 0)) : 0, done: prev.done && prev.due === due ? prev.done : '' };
+      });
+      Db.update('Leases', l.lease_id, { obl: JSON.stringify(out), log: log_(l, by, 'obl', out.length + ' التزاماً') });
+      return {};
+    },
+    /** تم الالتزام: مرة واحدة يُغلق، والدوري ينتقل موعده بعدد أشهره */
+    oblDone: function (s, by, d, need) {
+      need(); var l = leaseOf_(d.lease); inScope_(s, l);
+      var a = J(l.obl, []), o = a.filter(function (x) { return x.i === d.i; })[0]; if (!o) throw new Error('الالتزام غير موجود.');
+      var note = o.t + (o.due ? ' · ' + o.due : '');
+      if (o.k === 'due' && o.every) { o.due = addMonths_(o.due, o.every); o.done = ''; } else o.done = day_();
+      Db.update('Leases', l.lease_id, { obl: JSON.stringify(a), log: log_(l, by, 'oblDone', note) });
+      return {};
+    },
+    /** مراجعة تصريح العمل (المهندس): اعتماد بمعايير القبول والشروط · طلب تعديل · رفض */
+    permitReview: function (s, by, d) {
+      if (ENG.indexOf(s.role) === -1) throw new Error('مراجعة تصاريح العمل لمهندس الصيانة.');
+      var p = permit_(d.id), l = leaseOf_(p.lease_id); inScope_(s, l);
+      if (p.status !== 'req') throw new Error('التصريح ليس بانتظار المراجعة.');
+      var note = String(d.note || '').trim(), rec = { eng_by: by.name, eng_at: new Date(), eng_note: note };
+      if (d.res === 'ok') {
+        var acts = J(p.acts, []); (d.crit || []).forEach(function (c, i) { if (acts[i]) acts[i].c = String(c || '').trim(); });
+        if (acts.some(function (a) { return !a.c; })) throw new Error('اكتب معيار القبول لكل نشاط.');
+        rec.acts = JSON.stringify(acts); rec.terms = JSON.stringify((d.terms || []).map(String)); rec.tfree = String(d.tfree || '').trim(); rec.status = 'ok';
+      } else if (d.res === 'mod' || d.res === 'rej') { if (!note) throw new Error('اكتب ملاحظتك للمستأجر.'); rec.status = d.res; }
+      else throw new Error('اختر القرار.');
+      rec.log = plog_(p, by, d.res, note);
+      Db.update('LsPermits', p.permit_id, rec);
+      return { mail: { lease: l.lease_id, title: { ok: 'صدر تصريح العمل', mod: 'تصريح العمل يحتاج تعديلاً', rej: 'رُفض طلب تصريح العمل' }[d.res] + ': ' + p.title, lines: [note || 'افتح «التصاريح» في صفحتك للتفاصيل والشروط.'] } };
+    },
+    /** المعاينة بعد التسليم: مطابق يُغلق · ملاحظات تعيده للتنفيذ */
+    permitInspect: function (s, by, d) {
+      if (ENG.indexOf(s.role) === -1) throw new Error('المعاينة لمهندس الصيانة.');
+      var p = permit_(d.id), l = leaseOf_(p.lease_id); inScope_(s, l);
+      if (p.status !== 'hand') throw new Error('التصريح ليس بانتظار المعاينة.');
+      var note = String(d.note || '').trim();
+      if (!d.ok && !note) throw new Error('اكتب الملاحظات المطلوب تصحيحها.');
+      Db.update('LsPermits', p.permit_id, d.ok ? { status: 'closed', close_at: new Date(), log: plog_(p, by, 'closed', note) } : { status: 'work', eng_note: note, log: plog_(p, by, 'notes', note) });
+      return { mail: { lease: l.lease_id, title: (d.ok ? 'المعاينة مطابقة وأُغلق التصريح' : 'ملاحظات على الأعمال') + ': ' + p.title, lines: [note || ''] } };
+    },
+    /** محضر استلام أو تسليم أو حالة حالية */
+    report: function (s, by, d, need) {
+      need(); var l = leaseOf_(d.lease); inScope_(s, l);
+      if (['in', 'out', 'now'].indexOf(d.kind) === -1) throw new Error('اختر نوع المحضر.');
+      var items = (d.items || []).map(function (x) { return { d: x.d || '', n: String(x.n || '').trim(), s: ['ok', 'bad', 'na'].indexOf(x.s) !== -1 ? x.s : '', note: String(x.note || '').trim(), ph: x.ph || '' }; }).filter(function (x) { return x.n; });
+      if (!items.length) throw new Error('أضف بنود المحضر.');
+      if (items.some(function (x) { return !x.s; })) throw new Error('حدّد حالة كل بند.');
+      if (items.some(function (x) { return x.s === 'bad' && !x.note; })) throw new Error('اكتب ملاحظة لكل بند فيه خلل.');
+      var r = Db.insert('LsReports', { lease_id: l.lease_id, kind: d.kind, items: JSON.stringify(items), note: String(d.note || '').trim(), by_name: by.name, by_role: by.role, at: new Date() });
+      Db.update('Leases', l.lease_id, { log: log_(l, by, 'report', { in: 'محضر استلام', out: 'محضر تسليم', now: 'محضر حالة' }[d.kind]) });
+      return { id: r.rep_id, mail: { lease: l.lease_id, title: { in: 'محضر استلام المحل', out: 'محضر تسليم المحل', now: 'محضر حالة المحل' }[d.kind], lines: ['راجعه وأقرّ به من صفحتك.'] } };
+    },
+    /** مخالفة: تُرسل للمستأجر (أخصائي العقود ومدير الفندق)، أو مسودة الجولة تُرسل أو تُلغى */
+    viol: function (s, by, d) {
+      if (VIOL.indexOf(s.role) === -1) throw new Error('تسجيل المخالفات لأخصائي العقود ومدير الفندق.');
+      var l = leaseOf_(d.lease); inScope_(s, l);
+      var type = String(d.type || '').trim(), note = String(d.note || '').trim(); if (!type && !note) throw new Error('اختر نوع المخالفة أو صفها.');
+      var room = roomIn_(l, d.room || '', false);
+      var v = Db.insert('LsViols', { lease_id: l.lease_id, room_id: room, type: type, level: ['warn', 'w1', 'w2'].indexOf(d.level) !== -1 ? d.level : 'warn', clause: String(d.clause || '').trim(), note: note, photos: (d.photos || []).join(','), status: 'sent', by_name: by.name, by_role: by.role, at: new Date(), sent_at: new Date() });
+      return { id: v.viol_id, mail: { lease: l.lease_id, title: LVL_[v.level] + ': ' + (type || 'مخالفة'), lines: [note, v.clause ? 'الفقرة ' + v.clause + ' من دليل المؤجر' : '', 'سجّل اطلاعك من صفحتك.'].filter(Boolean) } };
+    },
+    violSend: function (s, by, d, need) {
+      need(); var v = Db.get('LsViols', d.id); if (!v || v.status !== 'draft') throw new Error('المسودة غير موجودة.');
+      var l = leaseOf_(v.lease_id); inScope_(s, l);
+      if (d.drop) { Db.update('LsViols', v.viol_id, { status: 'void', close_note: String(d.note || 'لا تُرسل').trim() }); return {}; }
+      var lv = ['warn', 'w1', 'w2'].indexOf(d.level) !== -1 ? d.level : v.level;
+      Db.update('LsViols', v.viol_id, { status: 'sent', level: lv, note: String(d.note || v.note || '').trim(), sent_at: new Date() });
+      return { mail: { lease: l.lease_id, title: LVL_[lv] + ': ' + (v.type || 'مخالفة'), lines: [String(d.note || v.note || ''), v.clause ? 'الفقرة ' + String(v.clause).replace(/^'/, '') + ' من دليل المؤجر' : '', 'سجّل اطلاعك من صفحتك.'].filter(Boolean) } };
+    },
+    violClose: function (s, by, d) {
+      if (VIOL.indexOf(s.role) === -1) throw new Error('لأخصائي العقود ومدير الفندق.');
+      var v = Db.get('LsViols', d.id); if (!v || v.status !== 'sent') throw new Error('المخالفة غير مفتوحة.');
+      inScope_(s, leaseOf_(v.lease_id));
+      Db.update('LsViols', v.viol_id, { status: 'closed', close_note: String(d.note || 'صُحّحت').trim() }); return {};
+    },
+    /** الجولة الدورية: نتائج بنود فئة المستخدم لكل محل مؤجر في الفندق؛ البند المخالف ← مسودة مخالفة لأخصائي العقود */
+    round: function (s, by, d) {
+      var cat = d.cat; if (!RCAT[cat] || RCAT[cat].indexOf(s.role) === -1) throw new Error('هذه الجولة ليست من فئتك.');
+      var hid = d.hotel; if (scope(s).indexOf(hid) === -1) throw new Error('الفندق خارج نطاقك.');
+      var items = {}; Db.all('LsDefs', function (x) { return x.kind === 'rnd' && x.cat === cat && String(x.active).toUpperCase() !== 'FALSE'; }).forEach(function (x) { items[x.def_id] = x; });
+      var live = {}, today = day_(); Db.all('Leases', function (l) { return l.hotel_id === hid && active_(l) && dStr_(l.start) <= today && dStr_(l.end) >= today; }).forEach(function (l) { J(l.units, []).forEach(function (u) { live[u.r] = l; }); });
+      var res = {}, n = 0, bad = [];
+      Object.keys(d.res || {}).forEach(function (room) {
+        if (!live[room]) return; res[room] = {};
+        Object.keys(d.res[room] || {}).forEach(function (it) {
+          var x = d.res[room][it] || {}; if (!items[it] || ['ok', 'bad', 'na'].indexOf(x.s) === -1) return;
+          if (x.s === 'bad' && !String(x.n || '').trim() && !x.ph) throw new Error('اكتب ملاحظة أو أرفق صورة لكل بند مخالف.');
+          res[room][it] = { s: x.s, n: String(x.n || '').trim(), ph: x.ph || '' }; n++;
+          if (x.s === 'bad') bad.push({ room: room, it: it, x: res[room][it] });
+        });
+      });
+      if (!n) throw new Error('لم تُسجَّل نتيجة أي بند.');
+      var r = Db.insert('LsRounds', { hotel_id: hid, cat: cat, month: "'" + today.slice(0, 7), res: JSON.stringify(res), by_name: by.name, by_role: by.role, at: new Date() });
+      if (bad.length) Db.insertMany('LsViols', bad.map(function (b) { var it = items[b.it]; return { lease_id: live[b.room].lease_id, room_id: b.room, type: String(it.ar), level: 'warn', clause: String(it.clause || ''), note: b.x.n, photos: b.x.ph, status: 'draft', src: r.round_id, by_name: by.name, by_role: by.role, at: new Date() }; }));
+      return { id: r.round_id, bad: bad.length };
+    }
+  };
+  var LVL_ = { warn: 'تنبيه', w1: 'إنذار أول', w2: 'إنذار ثانٍ' };
+
+  var TX_ = {
+    /** طلب تصريح عمل (أو إعادة تقديمه بعد «طلب تعديل») بنمط أمر عمل المشاريع */
+    permit: function (t, by, l, d) {
+      var room = roomIn_(l, d.room || '', true), title = String(d.title || '').trim(); if (!title) throw new Error('اكتب العمل المطلوب.');
+      var start = vDate_(d.start, 'تاريخ البداية'), end = vDate_(d.end, 'تاريخ النهاية'); if (end < start) throw new Error('النهاية بعد البداية.');
+      if (start < day_() && !d.id) throw new Error('البداية اليوم أو بعده.');
+      var acts = (d.acts || []).map(function (a) { return { n: String(a.n || '').trim(), d: a.d ? vDate_(a.d, 'موعد النشاط') : '', c: '' }; }).filter(function (a) { return a.n; });
+      if (!acts.length) throw new Error('أضف نشاطاً واحداً على الأقل.');
+      if (acts.some(function (a) { return a.d && (a.d < start || a.d > end); })) throw new Error('موعد كل نشاط داخل مدة التصريح.');
+      if (!String(d.exName || '').trim()) throw new Error('اكتب اسم المنفذ.');
+      var rec = { lease_id: l.lease_id, room_id: room, title: title, start: start, end: end, ex_name: String(d.exName).trim(), ex_phone: String(d.exPhone || '').trim(), acts: JSON.stringify(acts),
+        mats: JSON.stringify((d.mats || []).map(function (m) { return { m: String(m.m || '').trim(), q: String(m.q || '').trim() }; }).filter(function (m) { return m.m; })), note: String(d.note || '').trim(), status: 'req' };
+      if (d.id) {
+        var p = permit_(d.id, l); if (p.status !== 'mod') throw new Error('التصريح ليس بانتظار التعديل.');
+        rec.files = csv(p.files).concat(d.files || []).slice(0, 8).join(','); rec.log = plog_(p, by, 'resub', '');
+        Db.update('LsPermits', p.permit_id, rec); return { id: p.permit_id };
+      }
+      rec.files = (d.files || []).slice(0, 8).join(','); rec.created_at = new Date(); rec.log = JSON.stringify([{ at: Date.now(), by: by.name, role: 'tn', act: 'req', note: '' }]);
+      return { id: Db.insert('LsPermits', rec).permit_id };
+    },
+    permitAccept: function (t, by, l, d) {
+      var p = permit_(d.id, l); if (p.status !== 'ok') throw new Error('التصريح ليس بانتظار استلامك.');
+      Db.update('LsPermits', p.permit_id, { status: 'work', acc_at: new Date(), log: plog_(p, by, 'accept', '') }); return {};
+    },
+    /** تقدم العمل: الأنشطة المنجزة بصورها */
+    permitProg: function (t, by, l, d) {
+      var p = permit_(d.id, l); if (p.status !== 'work') throw new Error('التصريح ليس قيد التنفيذ.');
+      var acts = J(p.acts, []), a = acts[Number(d.i)]; if (!a) throw new Error('النشاط غير موجود.');
+      if (!d.ph) throw new Error('أرفق صورة لما أُنجز.');
+      a.done = day_(); a.at = Date.now(); a.ph = d.ph;
+      Db.update('LsPermits', p.permit_id, { acts: JSON.stringify(acts), log: plog_(p, by, 'prog', a.n) }); return {};
+    },
+    permitHand: function (t, by, l, d) {
+      var p = permit_(d.id, l); if (p.status !== 'work') throw new Error('التصريح ليس قيد التنفيذ.');
+      if (J(p.acts, []).some(function (a) { return !a.done; })) throw new Error('علّم كل الأنشطة منجزة بصورها قبل التسليم.');
+      Db.update('LsPermits', p.permit_id, { status: 'hand', hand_at: new Date(), log: plog_(p, by, 'hand', '') }); return {};
+    },
+    reportAck: function (t, by, l, d) {
+      var r = Db.get('LsReports', d.id); if (!r || r.lease_id !== l.lease_id) throw new Error('المحضر غير موجود.');
+      if (!r.ack_at) Db.update('LsReports', r.rep_id, { ack_at: new Date() }); return {};
+    },
+    violAck: function (t, by, l, d) {
+      var v = Db.get('LsViols', d.id); if (!v || v.lease_id !== l.lease_id || v.status === 'draft') throw new Error('المخالفة غير موجودة.');
+      if (!v.seen_at) Db.update('LsViols', v.viol_id, { seen_at: new Date() }); return {};
+    }
+  };
 
   // ───────── البريد ─────────
   function hotelName_(l) { return (Db.get('Hotels', l.hotel_id) || {}).name || ''; }
@@ -377,6 +579,10 @@ var Lease = (function () {
         if (n < 0 && flags[k] !== 'o') { flags[k] = 'o'; changed = true; jobs.push({ lease: l.lease_id, title: 'الدفعة ' + p.n + ' متأخرة', lines: ['استحقت الدفعة ' + p.n + ' في ' + p.due + ' ولم يُسجَّل سدادها.'] }); }
         else if (n >= 0 && n <= WARN_PAY && !flags[k]) { flags[k] = 'w'; changed = true; jobs.push({ lease: l.lease_id, title: 'الدفعة ' + p.n + ' تستحق قريباً', lines: ['تستحق الدفعة ' + p.n + ' في ' + p.due + '.'] }); }
       });
+      J(l.obl, []).forEach(function (o) {
+        if (o.p !== 'tn' || o.k === 'cont' || o.done || !o.due) return; var k = 'o' + o.i + o.due, n = dd(o.due);
+        if (n <= WARN_LIC && !flags[k]) { flags[k] = 1; changed = true; jobs.push({ lease: l.lease_id, title: (n < 0 ? 'فات موعد التزام' : 'التزام يحين موعده بعد ' + n + ' يوماً') + ': ' + o.t, lines: [(o.c ? 'البند ' + o.c + ' من العقد · ' : '') + 'الموعد ' + o.due] }); }
+      });
       if (changed) Db.update('Leases', l.lease_id, { mail: JSON.stringify(flags) });
       Db.all('LsLicenses', function (x) { return x.lease_id === l.lease_id && x.status === 'ok'; }).forEach(function (x) {
         var e = dStr_(x.expiry); if (!e) return; var n = dd(e), nm = defName_(x.def_id) + ((x.room_id && Db.get('Rooms', x.room_id)) ? ' · ' + Db.get('Rooms', x.room_id).number : '');
@@ -397,11 +603,16 @@ function lsFiles_(d, prefix) {
   ['file', 'doc'].forEach(function (k) { if (d[k] && /^data:/.test(d[k])) d[k] = saveFiles_([d[k]], prefix, 1)[0]; });
   if (d.files && d.files.length) d.files = saveFiles_(d.files.filter(function (x) { return /^data:/.test(x); }), prefix, 3);
   (d.lics || []).forEach(function (x) { if (x && x.file && /^data:/.test(x.file)) x.file = saveFiles_([x.file], prefix + '-LIC', 1)[0]; });
+  var one = function (v, p) { return v && /^data:/.test(v) ? (saveFiles_([v], p, 1)[0] || '') : v; };
+  d.ph = one(d.ph, prefix + '-PH');
+  if (d.photos && d.photos.length) d.photos = d.photos.map(function (v) { return one(v, prefix + '-PH'); }).filter(Boolean);
+  (d.items || []).forEach(function (x) { if (x) x.ph = one(x.ph, prefix + '-REP'); });
+  Object.keys(d.res || {}).forEach(function (r) { Object.keys(d.res[r] || {}).forEach(function (k) { var x = d.res[r][k]; if (x) x.ph = one(x.ph, prefix + '-RND'); }); });
   return d;
 }
-function apiLsBoot(token) { var s = Auth.need(token, ['admin', 'cs', 'gm', 'om', 'duty', 'management']); ensureSchemaVersion_(); return Lease.boot(s); }
+function apiLsBoot(token) { var s = Auth.need(token, ['admin', 'cs', 'gm', 'om', 'duty', 'management', 'engineer', 'fo']); ensureSchemaVersion_(); return Lease.boot(s); }
 function apiLsAct(token, action, d) {
-  var s = Auth.need(token, ['admin', 'cs', 'gm', 'om', 'duty', 'management']);
+  var s = Auth.need(token, ['admin', 'cs', 'gm', 'om', 'duty', 'management', 'engineer', 'fo']);
   d = lsFiles_(d, 'LEASE');
   var out = act_(function () { return Lease.act(s, action, d); }, function () { return Lease.boot(s); });
   if (out.mail) { Lease.sendJobs([out.mail]); delete out.mail; }

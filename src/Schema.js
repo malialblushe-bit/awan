@@ -4,7 +4,7 @@
  * كل عمود: [الاسم، الوصف].
  */
 
-var SCHEMA_VERSION = 58;
+var SCHEMA_VERSION = 59;
 
 /** رابط تطبيق الويب الثابت (يُملأ بعد أول نشر) */
 var WEB_URL = 'https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec';
@@ -193,15 +193,15 @@ var SCHEMA = [
   // عقود المحلات (قرار صاحب المشروع 16 ديسمبر): نحن المؤجر. Lease.js
   { name: 'Tenants', cols: [
     ['tenant_id', 'المعرّف'], ['name', 'المنشأة المستأجرة'], ['cr', 'السجل التجاري'], ['vat', 'الرقم الضريبي'], ['contact', 'ضابط الاتصال'],
-    ['phone', 'جواله'], ['email', 'بريده (الدخول والإشعارات)'], ['user_id', 'حساب الدخول (Users، الدور tn)'], ['active', 'نشط'], ['created_at', 'أُنشئ'], ['created_by', 'أنشأه']] },
+    ['phone', 'جواله'], ['email', 'بريده (الدخول والإشعارات)'], ['user_id', 'حساب الدخول (Users، الدور tn)'], ['guide_ack', 'إقراره بدليل المؤجر JSON {الإصدار: الوقت}'], ['active', 'نشط'], ['created_at', 'أُنشئ'], ['created_by', 'أنشأه']] },
   { name: 'Leases', cols: [
     ['lease_id', 'المعرّف'], ['tenant_id', 'المستأجر'], ['hotel_id', 'الفندق'], ['units', 'المحلات JSON [{r: المرفق, a: النشاط}]'],
     ['start', 'البداية'], ['end', 'النهاية'], ['value', 'قيمة العقد (ريال)'], ['deposit', 'التأمين'],
     ['sched', 'جدول الدفعات JSON [{n, due, amt, paid, ref, pby, pat}]'], ['docs', 'النسخ الموقعة JSON [{v, id, at, by, note}] والأحدث المعتمدة'],
     ['status', 'فارغ = ساري · ended = منتهٍ'], ['end_note', 'ملاحظة الإنهاء'], ['legacy', 'عقد قائم (بدأ قبل إدخاله)'], ['mail', 'التنبيهات المرسلة JSON'],
-    ['log', 'السجل JSON'], ['created_at', 'أُنشئ'], ['created_by', 'أنشأه']] },
+    ['obl', 'التزامات الطرفين JSON [{i, p: us/tn, c: البند, t: النص, k: cont/due/once, due, every: أشهر, done}]'], ['log', 'السجل JSON'], ['created_at', 'أُنشئ'], ['created_by', 'أنشأه']] },
   { name: 'LsDefs', cols: [
-    ['def_id', 'المعرّف'], ['kind', 'lic = نوع رخصة · act = نشاط'], ['ar', 'الاسم'], ['en', 'English'], ['issuer', 'الجهة المصدرة (الرخصة)'],
+    ['def_id', 'المعرّف'], ['kind', 'lic رخصة · act نشاط · hov بند المحضر · vio نوع مخالفة · rnd بند الجولة'], ['cat', 'فئة بند الجولة: ct تعاقدية · tc فنية · or تنظيمية'], ['clause', 'رقم الفقرة في دليل المؤجر'], ['ar', 'الاسم'], ['en', 'English'], ['issuer', 'الجهة المصدرة (الرخصة)'],
     ['general', 'رخصة عامة لكل نشاط'], ['lics', 'رخص النشاط المطلوبة (معرّفات)'], ['active', 'نشط']] },
   { name: 'LsLicenses', cols: [
     ['lic_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المحل (فارغ = رخصة عامة للعقد)'], ['def_id', 'نوع الرخصة'], ['number', 'رقمها'], ['expiry', 'تنتهي'],
@@ -210,6 +210,20 @@ var SCHEMA = [
   { name: 'LsMsgs', cols: [
     ['msg_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المحل (من المستأجر ذي المحلات المتعددة)'], ['chan', 'tn = مع المستأجر · in = داخلي'], ['side', 'us = منا · tn = من المستأجر'], ['by_id', 'المرسل'], ['by_name', 'اسمه'], ['by_role', 'دوره'],
     ['text', 'النص'], ['files', 'المرفقات'], ['due', 'موعد الرد'], ['seen_at', 'اطّلع المستأجر'], ['reply_of', 'رد على'], ['at', 'الوقت'], ['done_at', 'أُغلقت (الداخلية)']] },
+  { name: 'LsGuide', cols: [['guide_id', 'المعرّف'], ['v', 'الإصدار'], ['file', 'الملف'], ['note', 'ما تغيّر'], ['by_name', 'رفعه'], ['at', 'الوقت']] },
+  { name: 'LsPermits', cols: [
+    ['permit_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المحل'], ['title', 'العمل'], ['start', 'من'], ['end', 'إلى'], ['ex_name', 'المنفذ'], ['ex_phone', 'جواله'],
+    ['acts', 'الأنشطة JSON [{n, d, c: معيار القبول, done, at, ph}]'], ['mats', 'المواد والمعدات JSON [{m, q}]'], ['files', 'المستندات'], ['note', 'ملاحظة المستأجر'],
+    ['terms', 'شروط العمل JSON'], ['tfree', 'شرط آخر'], ['status', 'req · mod · rej · ok · work · hand · closed'], ['eng_note', 'ملاحظة المهندس'], ['eng_by', 'المهندس'], ['eng_at', 'وقت المراجعة'],
+    ['acc_at', 'استلمه المستأجر'], ['hand_at', 'سلّمه'], ['close_at', 'أُغلق'], ['log', 'السجل JSON'], ['created_at', 'أُنشئ']] },
+  { name: 'LsReports', cols: [
+    ['rep_id', 'المعرّف'], ['lease_id', 'العقد'], ['kind', 'in استلام · out تسليم · now حالة حالية'], ['items', 'البنود JSON [{d, n, s: ok/bad/na, note, ph}]'], ['note', 'ملاحظة'],
+    ['by_name', 'أعدّه'], ['by_role', 'دوره'], ['at', 'الوقت'], ['ack_at', 'أقرّ المستأجر']] },
+  { name: 'LsViols', cols: [
+    ['viol_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المحل'], ['type', 'النوع'], ['level', 'warn تنبيه · w1 إنذار أول · w2 إنذار ثانٍ'], ['clause', 'الفقرة'], ['note', 'الوصف'],
+    ['photos', 'الصور'], ['status', 'draft مسودة من الجولة · sent · closed · void'], ['src', 'الجولة'], ['by_name', 'سجّلها'], ['by_role', 'دوره'], ['at', 'الوقت'], ['sent_at', 'أُرسلت'], ['seen_at', 'اطّلع المستأجر'], ['close_note', 'الإغلاق']] },
+  { name: 'LsRounds', cols: [
+    ['round_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['cat', 'ct · tc · or'], ['month', 'الشهر'], ['res', 'النتائج JSON {المحل: {البند: {s, n, ph}}}'], ['by_name', 'أجراها'], ['by_role', 'دوره'], ['at', 'الوقت']] },
 
   { name: 'PcReports', cols: [
     ['report_id', 'المعرّف'], ['con_id', 'المتعهد'], ['hotel_id', 'الفندق'], ['month', 'الشهر yyyy-MM'], ['att', 'ملف التقرير'], ['by_name', 'رفعه'], ['at', 'الوقت']] },
@@ -260,7 +274,7 @@ var STATUS = {
 var ID_PREFIX = {
   Hotels: 'HTL', Floors: 'FLR', Rooms: 'RM', Elevators: 'ELV', SafetyUnits: 'SFU', Users: 'USR', Contractors: 'CON',
   Contracts: 'CTR', Lists: 'LST', WorkOrders: 'AWN', WOLog: 'LOG', Arrivals: 'ARV', CorrectiveActions: 'CA', Notes: 'NT',
-  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', UnitStops: 'US', PmPlans: 'PP', MonthCloses: 'MC', Tenants: 'TN', Leases: 'LS', LsDefs: 'LD', LsLicenses: 'LL', LsMsgs: 'LM'
+  WasteVisits: 'WV', WaterLoads: 'WL', PestLogs: 'PL', PestFlags: 'PF', Traps: 'TR', Evaluations: 'EV', Tickets: 'TK', OrgEvals: 'OE', Claims: 'CLM', SupRatings: 'SR', PcReports: 'PR', PestMsgs: 'PM', ContractLog: 'CL', UnitStops: 'US', PmPlans: 'PP', MonthCloses: 'MC', Tenants: 'TN', Leases: 'LS', LsDefs: 'LD', LsLicenses: 'LL', LsMsgs: 'LM', LsGuide: 'LG', LsPermits: 'PW', LsReports: 'HR', LsViols: 'VL', LsRounds: 'RD'
 };
 
 function tableDef(name) {

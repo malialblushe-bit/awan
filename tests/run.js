@@ -2222,6 +2222,49 @@ t('عقود المحلات: الأنشطة والرخص، العقد بمحلي�
   eq(run(`apiAdmBoot('${adminTok}')`).users.some(u => u.role === 'tn'), false, 'المستأجر لا يظهر في مستخدمي الإدارة');
 });
 
+t('عقود المحلات (2): دليل المؤجر والإقرار، الالتزامات، تصريح العمل بدورته، المحضر، المخالفة، والجولة تنشئ مسودة مخالفة', () => {
+  const cs = run(`apiStaffLogin('cs.one', 'Cs2026xxxx')`).token, tn = run(`apiStaffLogin('tn@cafe.sa', 'Cafe2026xx')`).token;
+  const L = run(`Db.all('Leases')[0]`), sh = JSON.parse(L.units).map(u => u.r);
+  const D5 = run(`rdate_(new Date(Date.now() + 5 * 864e5), 'yyyy-MM-dd')`), D9 = run(`rdate_(new Date(Date.now() + 9 * 864e5), 'yyyy-MM-dd')`), T = run(`rdate_(new Date(), 'yyyy-MM-dd')`);
+  // الدليل والإقرار
+  run(`apiLsAct('${cs}', 'guide', { file: 'data:application/pdf;base64,AAAA' })`);
+  throws(`apiLsAct('${cs}', 'guide', { file: 'data:application/pdf;base64,AAAA' })`, 'ما الذي تغيّر');
+  eq(run(`apiEngBoot('${tn}')`).guide.v, 1); run(`apiTnAct('${tn}', 'guideAck', {})`); eq(!!run(`apiEngBoot('${tn}')`).ack[1], true, 'أقرّ بالإصدار 1');
+  // الالتزامات: الدوري ينتقل موعده
+  run(`apiLsAct('${cs}', 'obls', { lease: '${L.lease_id}', list: [{ p: 'tn', c: '7', t: 'تجديد بوليصة التأمين', k: 'due', due: '${D5}', every: 12 }, { p: 'us', t: 'تشغيل التكييف المركزي', k: 'cont' }] })`);
+  const ob = JSON.parse(run(`Db.get('Leases', '${L.lease_id}').obl`)); eq(ob.length, 2);
+  run(`apiLsAct('${cs}', 'oblDone', { lease: '${L.lease_id}', i: '${ob[0].i}' })`);
+  eq(JSON.parse(run(`Db.get('Leases', '${L.lease_id}').obl`))[0].due > '${D5}', true, 'الموعد التالي بعد سنة');
+  // تصريح العمل: المحل إلزامي لذي المحلين، ثم المراجعة والاستلام والتقدم والتسليم والمعاينة
+  const base = { lease: L.lease_id, title: 'تجديد الواجهة', start: T, end: D9, exName: 'مؤسسة الإتقان', acts: [{ n: 'فك اللافتة', d: D5 }, { n: 'تركيب الواجهة' }] };
+  throws(`apiTnAct('${tn}', 'permit', ${JSON.stringify(base)})`, 'حدّد المحل');
+  const pid = run(`apiTnAct('${tn}', 'permit', ${JSON.stringify(Object.assign({ room: sh[0], files: ['data:application/pdf;base64,AAAA'] }, base))})`).id;
+  const eng = run(`apiStaffLogin('eng.ahmed', 'Eng12345a')`).token;
+  throws(`apiLsAct('${eng}', 'permitReview', { id: '${pid}', res: 'ok', crit: ['بلا أثر'] })`, 'معيار القبول لكل نشاط');
+  run(`apiLsAct('${eng}', 'permitReview', { id: '${pid}', res: 'ok', crit: ['بلا أثر على الجدار', 'مادة مقاومة للحريق'], terms: ['عزل المنطقة'] })`);
+  run(`apiTnAct('${tn}', 'permitAccept', { lease: '${L.lease_id}', id: '${pid}' })`);
+  throws(`apiTnAct('${tn}', 'permitHand', { lease: '${L.lease_id}', id: '${pid}' })`, 'كل الأنشطة');
+  [0, 1].forEach(i => run(`apiTnAct('${tn}', 'permitProg', { lease: '${L.lease_id}', id: '${pid}', i: ${i}, ph: 'data:image/jpeg;base64,AAAA' })`));
+  run(`apiTnAct('${tn}', 'permitHand', { lease: '${L.lease_id}', id: '${pid}' })`);
+  run(`apiLsAct('${eng}', 'permitInspect', { id: '${pid}', ok: false, note: 'تنظيف بقايا الغراء' })`); eq(run(`Db.get('LsPermits', '${pid}').status`), 'work');
+  run(`apiTnAct('${tn}', 'permitHand', { lease: '${L.lease_id}', id: '${pid}' })`);
+  run(`apiLsAct('${eng}', 'permitInspect', { id: '${pid}', ok: true })`); eq(run(`Db.get('LsPermits', '${pid}').status`), 'closed');
+  // المحضر والإقرار
+  const rid = run(`apiLsAct('${cs}', 'report', { lease: '${L.lease_id}', kind: 'now', items: [{ n: 'الأرضيات', s: 'ok' }, { n: 'الإضاءة', s: 'bad', note: 'لمبتان لا تعملان' }] })`).id;
+  run(`apiTnAct('${tn}', 'reportAck', { lease: '${L.lease_id}', id: '${rid}' })`); eq(!!run(`Db.get('LsReports', '${rid}').ack_at`), true);
+  // الجولة التنظيمية من المناوب: البند المخالف مسودة لا تصل المستأجر حتى يرسلها الأخصائي
+  const it = run(`apiLsAct('${cs}', 'def', { kind: 'rnd', cat: 'or', ar: 'الالتزام بأوقات العمل', clause: '4.2' })`).id;
+  const dpw = run(`apiAdmAddUser('${adminTok}', { name: 'المناوب', role: 'duty', username: 'duty.one', hotel_ids: ['${L.hotel_id}'] })`).password;
+  run(`Auth.changePassword(apiStaffLogin('duty.one', '${dpw}').token, 'Duty2026xx')`); const du = run(`apiStaffLogin('duty.one', 'Duty2026xx')`).token;
+  throws(`apiLsAct('${du}', 'round', { cat: 'tc', hotel: '${L.hotel_id}', res: {} })`, 'ليست من فئتك');
+  eq(run(`apiLsAct('${du}', 'round', { cat: 'or', hotel: '${L.hotel_id}', res: { '${sh[0]}': { '${it}': { s: 'bad', n: 'أُغلق 10 مساءً' } } } })`).bad, 1);
+  const dv = run(`Db.find('LsViols', v => v.status === 'draft')`); eq(String(dv.clause), '4.2');
+  eq(run(`apiEngBoot('${tn}')`).viols.length, 0, 'المسودة لا تصل المستأجر');
+  run(`apiLsAct('${cs}', 'violSend', { id: '${dv.viol_id}', level: 'w1' })`);
+  const tv = run(`apiEngBoot('${tn}')`).viols; eq(tv.length, 1); eq(tv[0].level, 'w1');
+  run(`apiTnAct('${tn}', 'violAck', { lease: '${L.lease_id}', id: '${dv.viol_id}' })`); eq(!!run(`Db.get('LsViols', '${dv.viol_id}').seen_at`), true);
+});
+
 t('السرعة: rdate_ بتوقيت الرياض، وتدفئة الذاكرة المؤقتة ومشغّلها', () => {
   eq(run("rdate_('2026-12-11T21:30:00Z', 'yyyy-MM-dd')"), '2026-12-12'); eq(run("rdate_('2026-12-31T22:59:00Z', 'yyyy-MM')"), '2027-01');
   eq(run("rdate_(new Date('2026-03-05T06:07:00Z'), 'dd/MM HH:mm')"), '05/03 09:07'); eq(run("rdate_('2026-03-05T06:07:00Z', 'yyyy-MM-dd HH:mm')"), '2026-03-05 09:07');
