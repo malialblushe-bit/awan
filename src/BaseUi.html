@@ -133,6 +133,8 @@ var MY={
   return h+'<button class="btn '+(e.red?'btn-p':'btn-o')+' sm" onclick="MY.go(\''+o.id+'\',\''+e.k+'\')">'+T(e.red?'تصرّف':'افتح')+'</button></div></div>'},
  info:function(){return MY.extra().map(function(x){return '<button class="my-chip" onclick="W.tab=\'ops\';W.ov=\'ops\';W.q=\''+x[0]+'\';W.sel=null;render()">'+T(x[1])+' <b>'+x[2]+'</b></button>'}).join('')},
  list:function(k,L,max){var op=MY.ex[k]||L.length<=max,h=(op?L:L.slice(0,max)).map(MY.card).join('');
+  // ما بعد الثالثة مظلل مختصر (الاسم والرقم)، والضغط عليه يفتح الكل (قرار صاحب المشروع 16 ديسمبر)
+  if(!op)h+=L.slice(max).map(function(e){return '<button class="my-card dim" data-g="'+k+'" onclick="MY.ex[this.dataset.g]=1;render()"><b class="my-cn">'+esc(MY.nm(e.o))+'</b><span class="small muted my-meta"><span dir="ltr">'+esc(e.o.id)+'</span></span></button>'}).join('');
   if(L.length>max)h+='<button class="my-more" data-g="'+k+'" onclick="MY.ex[this.dataset.g]=!MY.ex[this.dataset.g];render()">'+(op?'▴ '+T('طي'):'▾ '+F(T('عرض الكل ({0})'),L.length))+'</button>';return h},
  view:function(){var C=MY.cols(),n=C.now.length+C.dec.length+C.mt.length,inf=MY.info();MY.ex=MY.ex||{};
   var nq=C.mt.filter(function(e){return MY.quick(e.o)}).length,bulk=nq>1?'<button class="btn btn-o sm" onclick="MY.bulk()">'+T('مطابقة جماعية')+'</button>':'';
@@ -140,7 +142,7 @@ var MY={
   var h='<div class="stack my"><div class="row" style="align-items:baseline"><h2 style="margin:0;font-size:var(--fs-l)">'+T('مهامي')+'</h2><span class="small muted">'+dmy(Date.now())+'</span></div>';
   // كانبان (الويب)
   h+='<div class="my-kb">'+[['now','عاجل',C.now,''],['dec','قرارك',C.dec,''],['mt','مطابقة',C.mt,bulk]].map(function(c){
-    return '<section class="my-col '+c[0]+'"><header><b>'+T(c[1])+'</b><span class="my-n">'+c[2].length+'</span>'+(c[3]?'<span style="margin-inline-start:auto">'+c[3]+'</span>':'')+'</header>'+(c[2].length?MY.list('k'+c[0],c[2],6):empty)+'</section>'}).join('')
+    return '<section class="my-col '+c[0]+'"><header><b>'+T(c[1])+'</b><span class="my-n">'+c[2].length+'</span>'+(c[3]?'<span style="margin-inline-start:auto">'+c[3]+'</span>':'')+'</header>'+(c[2].length?MY.list('k'+c[0],c[2],3):empty)+'</section>'}).join('')
    +'<section class="my-col inf"><header><b>'+T('للعلم')+'</b></header><div class="my-chips col my-mods">'+(inf||'')+'</div>'+(inf?'':'<div class="my-empty my-e0">✓ '+T('لا شيء')+'</div>')+'</section></div>';
   // أولويات (الجوال)
   h+='<div class="my-pr">'+(n||inf?'':'<div class="ops-empty">✓ '+T('لا شيء ينتظرك في الخدمات الفنية.')+'</div>')+[['now','الآن','عاجل: تصرّف فوراً',C.now,''],['dec','اليوم','قرارات تنتظرك ويتوقف عليها المتعهد',C.dec,''],['mt','لاحقاً','مطابقة ما أنجزه المتعهد',C.mt,bulk]].filter(function(t){return t[3].length}).map(function(t){
@@ -165,6 +167,7 @@ if(typeof ICO!=='undefined')ICO.my='<svg viewBox="0 0 24 24" fill="none" stroke=
 <style>.my-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.my-tag{font-size:var(--fs-xs);padding:2px 8px;border-radius:999px;background:var(--mist);color:var(--ink2)}.my-tag.r{background:var(--redD);color:#fff}
 .my-n{font-size:var(--fs-s);background:var(--mist);border-radius:999px;padding:1px 8px;font-variant-numeric:tabular-nums;color:var(--ink2)}.my-meta{display:block;margin-top:2px}
 .my-card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r-s);padding:10px 12px;display:flex;flex-direction:column}.my-card.hot{border-color:var(--redD);border-inline-start:4px solid var(--redD)}
+.my-card.dim{opacity:.45;padding:6px 12px;text-align:start;font:inherit;cursor:pointer;width:100%}.my-card.dim:hover{opacity:.7}.my-card.dim .my-cn{font-size:var(--fs-s)}
 .my-cn{font-size:var(--fs-b);font-weight:600;color:var(--navy)}.my-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}.my-sat{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .my-more{background:none;border:0;color:var(--muted);font:inherit;font-size:var(--fs-s);padding:6px 0;cursor:pointer;min-height:32px;text-align:start}
 .my-empty{color:var(--muted);font-size:var(--fs-s);padding:10px 2px}.my-chips{display:flex;gap:8px;flex-wrap:wrap}.my-chips.col{flex-direction:column;align-items:stretch}
