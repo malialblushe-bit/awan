@@ -1097,7 +1097,7 @@ var W={tab:'ops',q:'decision',sel:null,f:{},
   var oldest=function(l){var t=Math.min.apply(null,l.map(function(x){return x.created||Date.now()}));return t<Date.now()-60000?ago(t):''};
   var zc=0,zz=function(){var n=zc;zc=0;return n?'<p class="dz">'+F('لا شيء آخر ({0})',n)+'</p>':''};
   var it=function(k,lbl,cls){var q=Q[k];if(!q)return '';var n=q[2].length,o=n?oldest(q[2]):'';if(!n&&W.q!==k){zc++;return ''}
-   return '<button class="dq'+(W.q===k?' on':'')+(n?'':' z')+(n&&cls?' '+cls:'')+'" onclick="W.q=\''+k+'\';W.sel=null;W.bk=null;render()"><span class="dl">'+(lbl||q[1])+(o?'<small>أقدمها '+o+'</small>':'')+'</span><b>'+n+'</b></button>'};
+   return '<button class="dq'+(W.q===k?' on':'')+(n?'':' z')+(n&&cls?' '+cls:'')+'" onclick="W.q=\''+k+'\';W.sel=null;W.bk=null;render()"><span class="dl">'+(lbl||q[1])+(o?'<small>'+F('أقدمها {0}',o)+'</small>':'')+'</span><b>'+n+'</b></button>'};
   var sum=function(ks){return ks.reduce(function(a,k){return a+(Q[k]?Q[k][2].length:0)},0)};
   var mine=['decision','quote','matching','pay'],risk=['late','ca','notes','stopped'],tot=sum(mine),rk=sum(risk);
   var wp=0;// رحلات المياه انتقلت إلى لوحة خدمات المرافق (قرار صاحب المشروع 5 ديسمبر)
@@ -1114,7 +1114,7 @@ var W={tab:'ops',q:'decision',sel:null,f:{},
  mon:'',om:{},
  curMon:function(){return new Date(Date.now()+3*36e5).toISOString().slice(0,7)},
  monShift:function(m,d){var y=+m.slice(0,4),k=+m.slice(5,7)-1+d;y+=Math.floor(k/12);k=((k%12)+12)%12;return y+'-'+(k<9?'0':'')+(k+1)},
- monName:function(m){return MON_AR[+m.slice(5,7)-1]+' '+m.slice(0,4)},
+ monName:function(m){return (typeof LANG!=='undefined'&&LANG==='en'&&typeof MON_EN!=='undefined'?MON_EN:MON_AR)[+m.slice(5,7)-1]+' '+m.slice(0,4)},
  omLoad:function(m){if(W.om[m]&&W.om[m].t>Date.now()-6e4)return;W.om[m]=W.om[m]||{t:Date.now(),rows:null};W.om[m].t=Date.now();callQ('apiOpsMonth',S.tok,m).then(function(r){W.om[m]={t:Date.now(),rows:r.rows};if(W.tab==='ops'&&!W.ov)quietOk()&&render()}).catch(function(){})},
  strip:function(){var b=W.b,m=W.mon||W.curMon(),cur=m===W.curMon();W.omLoad(m);var D=W.om[m]&&W.om[m].rows,hf=W.hf,TS=['ac','el','sf'];
   var hn=function(id){var x=(b.hotels||[]).filter(function(z){return z.id===id})[0];return x?x.name:''};
@@ -1123,7 +1123,7 @@ var W={tab:'ops',q:'decision',sel:null,f:{},
   var open=b.orders.filter(function(o){return ['closed','rejected'].indexOf(o.status)===-1&&TS.indexOf(o.type)!==-1&&o.kind!=='periodic'&&o.kind!=='report'&&(!hf||o.hotel_id===hf)});
   open.forEach(function(o){R[o.type].o++;if(W.late(o))R[o.type].l++});
   var sum=function(k){return TS.reduce(function(a,t){return a+R[t][k]},0)},rs=sum('r'),cs=sum('c'),os=sum('o'),ls=sum('l');
-  var br=function(k){return TS.filter(function(t){return R[t][k]}).map(function(t){return TYPE[t]+' '+R[t][k]}).join(' · ')||'—'};
+  var br=function(k){return TS.filter(function(t){return R[t][k]}).map(function(t){return T(TYPE[t])+' '+R[t][k]}).join(' · ')||'—'};
   var oc=function(f){return open.filter(f).length},lo=open.filter(W.late).map(function(o){return o.assigned||o.created}).sort()[0];
   var x='<div class="kst"><div class="kst-h"><b>'+T('إجمالي الفترة')+'</b><span class="kst-n"><button class="chip" onclick="W.mon=W.monShift(\''+m+'\',-1);render()" aria-label="'+T('الشهر السابق')+'">‹</button><b>'+W.monName(m)+'</b><button class="chip"'+(cur?' disabled':'')+' onclick="W.mon=W.monShift(\''+m+'\',1);render()" aria-label="'+T('الشهر التالي')+'">›</button></span></div>';
   x+='<div class="kst-g"><div class="kc"><span>'+T('المرفوع')+'</span><b>'+(D?rs:'…')+'</b><small>'+(D?br('r'):'')+'</small></div>';
@@ -1726,5 +1726,6 @@ var P={d:null,m:null,h:'all',c:null,
 <?!= HtmlService.createHtmlOutputFromFile('MeasureUi').getContent() ?>
 <?!= HtmlService.createHtmlOutputFromFile('SafetyUi').getContent() ?>
 <?!= HtmlService.createHtmlOutputFromFile('LeaseUi').getContent() ?>
+<?!= HtmlService.createHtmlOutputFromFile('BaseUi').getContent() ?>
 </body>
 </html>

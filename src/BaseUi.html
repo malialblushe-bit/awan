@@ -1,0 +1,89 @@
+<style>
+/* ═════════ الأساس البصري الموحّد (قرار صاحب المشروع 16 ديسمبر، بعد المراجعة البصرية) ═════════
+   سلّم الخط ستة أحجام: 12 ملاحظة · 13 ثانوي · 15 نص · 17 عنوان بطاقة · 20 عنوان صفحة · 26 رقم مؤشر.
+   الأوزان: 400 نص · 600 عناوين وتسميات · 700 للأرقام والعنوان الرئيس فقط. الزوايا: 8 حقول · 14 بطاقات · 999 حبوب.
+   الشريط العلوي سطر واحد: 56 على الحاسب و52 على الجوال، والتحكم (الوضع · اللغة · الساعة · الخروج) في قائمة على الجوال. */
+:root{--fs-xs:12px;--fs-s:13px;--fs-b:15px;--fs-m:17px;--fs-l:20px;--fs-xl:26px;--r-s:8px;--r-m:14px;--hdr-h:56px}
+html,body{font-size:var(--fs-b);line-height:1.55}
+b,.kc b,.dh b,.dq b{font-variant-numeric:tabular-nums}
+/* الشريط العلوي */
+.hdr{padding:0 16px;min-height:var(--hdr-h);display:flex;align-items:center}
+.hdr-in{width:100%;flex-wrap:nowrap;gap:12px;min-height:var(--hdr-h)}
+.brand{font-size:18px}
+.hctl{margin-inline-start:auto;display:flex;gap:8px;align-items:center}
+.hctl .btn.sm{min-height:36px}
+.hmb{display:none;margin-inline-start:auto;align-items:center;gap:6px;min-height:40px;padding:0 10px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:transparent;color:#fff;font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
+.hmb svg{width:20px;height:20px}
+.clk{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:10px;min-height:36px;padding:0 10px;font-size:var(--fs-s);font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:899px){:root{--hdr-h:52px}
+ .hdr{position:sticky}.hmb{display:inline-flex}
+ .hctl{display:none;position:absolute;top:calc(var(--hdr-h) - 4px);inset-inline-end:10px;z-index:30;background:var(--brand);border-radius:var(--r-m);padding:12px;flex-direction:column;align-items:stretch;gap:10px;min-width:230px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+ .hctl.open{display:flex}.hctl>div{text-align:start!important}.hctl .modeb,.hctl .lang,.hctl .clk{width:100%;min-height:42px}}
+@media(min-width:900px){.rail{top:var(--hdr-h)!important;height:calc(100vh - var(--hdr-h))!important}}
+.rsheet{display:none}
+/* شريط التنقل السفلي على الجوال: خمسة أزرار بحد أقصى والباقي في «المزيد» */
+.rail.staff .rmore{display:none}
+@media(max-width:899px){.rail.staff{overflow:visible}.rail.staff .rmore{display:flex}.rail.staff button.xt{display:none}
+ .rail.staff.open .rsheet{display:flex}
+ .rsheet{display:none;position:absolute;bottom:100%;inset-inline:8px;margin-bottom:6px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px;flex-direction:column}
+ .rsheet button{display:flex!important;flex-direction:row!important;justify-content:flex-start;gap:12px!important;font-size:var(--fs-b)!important;padding:12px!important;border-top:0!important;color:var(--navy)!important}
+ .rail.staff button{font-size:var(--fs-xs)}}
+/* التبويبات */
+.tabs button,.subnav button{font-size:var(--fs-b);font-weight:600}
+/* لوحة العمليات */
+.small{font-size:var(--fs-s)}
+.pill{font-size:var(--fs-xs);font-weight:600}
+.brief{font-size:var(--fs-b)}
+.kst-h>b{font-size:var(--fs-m)}
+.kc span{font-size:var(--fs-s)}.kc b{font-size:var(--fs-xl);font-weight:700}.kc small{font-size:var(--fs-xs)}
+.kst-t,.kst-k{font-size:var(--fs-xs)}
+.dg{border-radius:var(--r-m)}
+.dh span{font-size:var(--fs-b);font-weight:600}.dh b{font-size:var(--fs-xl);font-weight:700}
+.dq{border-radius:10px}.dq b{font-size:var(--fs-m);font-weight:700}.dq .dl{font-size:14px;font-weight:600}.dq small{font-size:var(--fs-xs);font-weight:400}
+.dz,.dtd{font-size:var(--fs-xs)}
+.dtop b{font-size:var(--fs-m)}
+.job{border-radius:var(--r-m)}.job .t{font-size:var(--fs-b);font-weight:600}.job .l{font-size:var(--fs-s)}
+.job .id{font-size:var(--fs-xs)}
+.ops-empty{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px dashed var(--bd);border-radius:var(--r-m);color:var(--muted);font-size:var(--fs-b)}
+.split.solo>.side{flex:1 1 100%;max-width:none}
+</style>
+<script>
+// ═════════ الوقت والتاريخ: صيغة واحدة في كل النظام ═════════
+// الوقت 24 ساعة افتراضياً، ويختار المستخدم 12 ساعة من الزر بجانب اللغة (يُحفظ على الجهاز awan_clock).
+// التاريخ «16 ديسمبر» والسنة إن لم تكن الحالية، و«16 ديسمبر 2026» في المستندات؛ والمدة النسبية بالساعات حتى 48 ساعة ثم بالأيام.
+var CLOCK=(function(){try{return localStorage.getItem('awan_clock')==='12'?'12':'24'}catch(e){return '24'}})();
+var MON_EN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function rParts_(t){var d=new Date(new Date(t).getTime()+3*36e5);return {y:d.getUTCFullYear(),m:d.getUTCMonth(),d:d.getUTCDate(),h:d.getUTCHours(),i:d.getUTCMinutes()}}
+function isEn_(){return typeof LANG!=='undefined'&&LANG==='en'}
+function hm(t){if(!t)return '';var p=rParts_(t),mm=(p.i<10?'0':'')+p.i;if(CLOCK==='12'){var h=p.h%12||12;return h+':'+mm+' '+(isEn_()?(p.h<12?'AM':'PM'):(p.h<12?'ص':'م'))}return (p.h<10?'0':'')+p.h+':'+mm}
+function dmy(t){if(!t)return '';var p=rParts_(t),y=p.y!==rParts_(Date.now()).y;return isEn_()?p.d+' '+MON_EN[p.m]+(y?' '+p.y:''):p.d+' '+MON_AR[p.m]+(y?' '+p.y:'')}
+function dmyY(t){if(!t)return '';var p=rParts_(t);return isEn_()?p.d+' '+MON_EN[p.m]+' '+p.y:p.d+' '+MON_AR[p.m]+' '+p.y}
+function ago(t){if(!t)return '';var h=(Date.now()-t)/36e5;if(h>=48){var n=Math.floor(h/24);return isEn_()?n+' days ago':'منذ '+n+' يوماً'}var d=dur((Date.now()-t)/60000);return isEn_()?d+' ago':'منذ '+d}
+function setClock(c){CLOCK=c==='12'?'12':'24';try{localStorage.setItem('awan_clock',CLOCK)}catch(e){}render()}
+function clockBtn(){return '<button class="clk" data-nt="1" title="'+esc(T('صيغة الوقت'))+'" aria-label="'+esc(T('صيغة الوقت'))+'" onclick="setClock(CLOCK===\'24\'?\'12\':\'24\')">'+(CLOCK==='24'?'24h':'12h')+'</button>'}
+// الشريط العلوي: سطر واحد؛ على الجوال زر القائمة يفتح الوضع واللغة والساعة والحساب
+function hdr(sub,right,nav){return '<header class="hdr"><div class="hdr-in"><div class="brand">'+LOGO+'<span>أعوان</span>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'+(nav||'')+
+ '<button class="hmb" aria-label="'+esc(T('القائمة'))+'" aria-expanded="false" onclick="var c=this.nextElementSibling,o=c.classList.toggle(\'open\');this.setAttribute(\'aria-expanded\',o)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>'+
+ '<div class="hctl">'+langBtn()+clockBtn()+(right||'')+'</div></div></header>'}
+document.addEventListener('click',function(e){var o=document.querySelector('.hctl.open');if(o&&!e.target.closest('.hctl')&&!e.target.closest('.hmb'))o.classList.remove('open');var r=document.querySelector('.rail.staff.open');if(r&&!e.target.closest('.rail'))r.classList.remove('open')});
+
+// ═════════ الشريط السفلي على الجوال: أربعة أزرار + «المزيد» حين تزيد الوحدات على خمس، والوحدة المفتوحة ظاهرة دائماً ═════════
+(function(){var a0=NAV.apply;NAV.apply=function(){a0();var rail=document.querySelector('#app .rail.staff');if(!rail||rail.querySelector('.rmore'))return;
+ var bs=[].slice.call(rail.querySelectorAll(':scope>button'));if(bs.length<=5)return;
+ var on=bs.filter(function(b){return b.classList.contains('on')})[0],keep=bs.slice(0,4);if(on&&keep.indexOf(on)===-1){keep[3]=on}
+ var sheet=document.createElement('div');sheet.className='rsheet';
+ bs.forEach(function(b){if(keep.indexOf(b)===-1){var c=b.cloneNode(true);c.onclick=function(){rail.classList.remove('open');b.click()};sheet.appendChild(c);b.classList.add('xt')}});
+ var m=document.createElement('button');m.className='rmore';m.setAttribute('aria-label',T('المزيد'));m.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>'+T('المزيد')+'</span>';
+ m.onclick=function(e){e.stopPropagation();rail.classList.toggle('open')};rail.appendChild(m);rail.appendChild(sheet)}})();
+
+// ═════════ صفحة العمليات: لا صناديق فارغة ═════════
+(function(){var o0=W.opsView;W.opsView=function(){var h=o0();
+ // القائمة الفارغة بلا عملية مختارة: سطر واحد بعرض الصفحة بدل صندوقين فارغين
+ if(!W.sel&&h.indexOf('<p class="muted">'+'اختر عملية.'+'</p>')!==-1){
+  h=h.replace(/<\/div><div class="main card" id="det">(<button[^>]*mback[^>]*>[^<]*<\/button>)?<p class="muted">اختر عملية\.<\/p><\/div><\/div>/,'</div></div>');
+  h=h.replace('<div class="split">','<div class="split solo">');
+  h=h.replace('<div class="card muted" style="text-align:center">لا شيء هنا الآن.</div>','<div class="ops-empty">✓ '+T('لا شيء هنا الآن.')+'</div>')}
+ return h}})();
+
+(function(){var D={"صيغة الوقت":"Time format","القائمة":"Menu","المزيد":"More","أقدمها {0}":"oldest {0}","إجمالي الفترة":"Period totals"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
+</script>
