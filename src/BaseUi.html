@@ -9,7 +9,7 @@ b,.kc b,.dh b,.dq b{font-variant-numeric:tabular-nums}
 /* الشريط العلوي */
 .hdr{padding:0 16px;min-height:var(--hdr-h);display:flex;align-items:center}
 .hdr-in{width:100%;flex-wrap:nowrap;gap:12px;min-height:var(--hdr-h)}
-.brand{font-size:18px}
+.brand{font-size:17px}
 .hctl{margin-inline-start:auto;display:flex;gap:8px;align-items:center}
 .hctl .btn.sm{min-height:36px}
 .hmb{display:none;margin-inline-start:auto;align-items:center;gap:6px;min-height:40px;padding:0 10px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:transparent;color:#fff;font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
@@ -39,7 +39,7 @@ b,.kc b,.dh b,.dq b{font-variant-numeric:tabular-nums}
 .kst-t,.kst-k{font-size:var(--fs-xs)}
 .dg{border-radius:var(--r-m)}
 .dh span{font-size:var(--fs-b);font-weight:600}.dh b{font-size:var(--fs-xl);font-weight:700}
-.dq{border-radius:10px}.dq b{font-size:var(--fs-m);font-weight:700}.dq .dl{font-size:14px;font-weight:600}.dq small{font-size:var(--fs-xs);font-weight:400}
+.dq{border-radius:10px}.dq b{font-size:var(--fs-m);font-weight:700}.dq .dl{font-size:15px;font-weight:600}.dq small{font-size:var(--fs-xs);font-weight:400}
 .dz,.dtd{font-size:var(--fs-xs)}
 .dtop b{font-size:var(--fs-m)}
 .job{border-radius:var(--r-m)}.job .t{font-size:var(--fs-b);font-weight:600}.job .l{font-size:var(--fs-s)}
@@ -88,3 +88,41 @@ document.addEventListener('click',function(e){var o=document.querySelector('.hct
 (function(){var D={"صيغة الوقت":"Time format","القائمة":"Menu","المزيد":"More","أقدمها {0}":"oldest {0}","إجمالي الفترة":"Period totals"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 </script>
 <script>(function(){var D={"بلا تغيير":"No change","لم يتغير {0}":"{0} unchanged","حُذف":"Removed"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();</script>
+<script>
+// ═════════ «مهامي»: صفحة واحدة بما ينتظر المستخدم من كل الوحدات (قرار صاحب المشروع 16 ديسمبر بعد المراجعة) ═════════
+// من الخدمات الفنية بنودها بأسمائها وزر «افتح» يفتح العملية نفسها، ومن بقية الوحدات عدد ما ينتظره فيها وزر ينقله إليها مباشرة.
+var MY={
+ items:function(){var b=W.b;if(!b||!b.orders)return [];var it=[];try{it=W.attention('items')||[]}catch(e){}
+  var me=(b.me||{}).role,eng=me==='engineer'||me==='admin',O=b.orders;
+  if(eng)O.filter(function(o){return o.status==='matching'&&o.type!=='pj'}).forEach(function(o){it.push(['var(--goldD)','بانتظار مطابقتك',o,'matching'])});
+  if(eng)O.filter(function(o){return o.status==='matching'&&o.type==='pj'}).forEach(function(o){it.push(['var(--goldD)','أمر عمل مشروع بانتظار مطابقتك',o,'prj'])});
+  var seen={};return it.filter(function(x){var k=x[2].id+'|'+x[1];if(seen[k])return false;seen[k]=1;return true})},
+ extra:function(){var b=W.b||{},r=[],ca=(b.cas||[]).filter(function(c){return c.status==='responded'}).length,nt=(b.notes||[]).filter(function(n){return !n.seen}).length;
+  if(ca)r.push(['ca','إجراءات تصحيحية ردّ عليها المتعهد',ca]);if(nt)r.push(['nt','ملاحظات جديدة',nt]);return r},
+ count:function(){return MY.items().length+MY.extra().reduce(function(a,x){return a+x[2]},0)},
+ label:function(){var n=MY.count();return 'مهامي'+(n?' ('+n+')':'')},
+ go:function(id,k){var o=(W.b.orders||[]).filter(function(x){return x.id===id})[0];if(!o)return;
+  if(k==='prj'&&typeof PRJ!=='undefined'){W.tab='prj';W.sel=id;return render()}
+  W.tab='ops';W.ov='ops';W.q=k==='late'||k==='open'?'open':k;W.sel=id;render()},
+ view:function(){var I=MY.items(),E=MY.extra(),b=W.b;
+  var h='<div class="stack" style="max-width:920px"><div class="row" style="align-items:baseline"><h2 style="margin:0;font-size:var(--fs-l)">'+T('مهامي')+'</h2><span class="small muted">'+dmy(Date.now())+'</span></div>';
+  if(!I.length&&!E.length)h+='<div class="ops-empty">✓ '+T('لا شيء ينتظرك في الخدمات الفنية.')+'</div>';
+  if(I.length||E.length){h+='<div class="card stack" style="gap:0;padding:6px 14px"><h3 style="margin:8px 0;font-size:var(--fs-m)">'+T('الخدمات الفنية')+' <span class="small muted">'+(I.length+E.reduce(function(a,x){return a+x[2]},0))+'</span></h3>';
+   I.forEach(function(x){var o=x[2];h+='<div class="my-row"><i style="background:'+x[0]+'"></i><div style="flex:1;min-width:0"><b>'+T(x[1])+'</b><span class="small muted" data-nt="1">'+esc(o.id)+' · '+esc(o.title||'')+' · '+esc([o.hotel,o.loc].filter(Boolean).join(' · '))+'</span></div><button class="btn btn-o sm" data-id="'+o.id+'" data-k="'+x[3]+'" onclick="MY.go(this.dataset.id,this.dataset.k)">'+T('افتح')+'</button></div>'});
+   E.forEach(function(x){h+='<div class="my-row"><i style="background:var(--goldD)"></i><div style="flex:1"><b>'+T(x[1])+'</b></div><b style="font-size:var(--fs-m)">'+x[2]+'</b><button class="btn btn-o sm" onclick="W.tab=\'ops\';W.ov=\'ops\';W.q=\''+x[0]+'\';W.sel=null;render()">'+T('افتح')+'</button></div>'});
+   h+='</div>'}
+  h+='<div id="myMods"></div>';
+  return h+'</div>'},
+ // بقية الوحدات: من شارات الشريط نفسه (ما يحسبه كل موديول لنفسه)، فلا قراءة إضافية من الخادم
+ mods:function(){var box=document.getElementById('myMods'),rail=document.querySelector('#app .rail.staff');if(!box||!rail)return;
+  var rows=[].slice.call(rail.querySelectorAll(':scope>button')).filter(function(bt){return bt.querySelector('.rb')&&!/مهامي|My tasks|الخدمات الفنية|Technical services/.test(bt.textContent)});
+  if(!rows.length)return;
+  box.innerHTML='<div class="card stack" style="gap:0;padding:6px 14px"><h3 style="margin:8px 0;font-size:var(--fs-m)">'+T('في الوحدات الأخرى')+'</h3>'+rows.map(function(bt,i){var n=bt.querySelector('.rb').textContent,lbl=(bt.querySelector('span')||bt).textContent;return '<div class="my-row"><i style="background:var(--goldD)"></i><div style="flex:1"><b>'+esc(lbl)+'</b></div><b style="font-size:var(--fs-m)">'+esc(n)+'</b><button class="btn btn-o sm" data-i="'+i+'">'+T('افتح')+'</button></div>'}).join('')+'</div>';
+  [].slice.call(box.querySelectorAll('button[data-i]')).forEach(function(x){x.onclick=function(){rows[+x.dataset.i].click()}})}};
+(function(){var a0=NAV.apply;NAV.apply=function(){a0();if(W.tab==='my')try{MY.mods()}catch(e){}}})();
+// الصفحة الأولى بعد الدخول «مهامي» لمن له عمليات (مرة واحدة لكل جلسة؛ بعدها يبقى حيث اختار)
+(function(){var r0=W.render;W.render=function(){if(!W._my&&W.b&&W.b.orders&&!W.b.cs&&!W.b.tn&&!isLD()){W._my=1;if(W.tab==='ops')W.tab='my'}return r0.apply(this,arguments)}})();
+if(typeof ICO!=='undefined')ICO.my='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg>';
+(function(){var D={"مهامي":"My tasks","لا شيء ينتظرك في الخدمات الفنية.":"Nothing waiting for you in technical services.","الخدمات الفنية":"Technical services","في الوحدات الأخرى":"In other modules","افتح":"Open","بانتظار مطابقتك":"Awaiting your match","أمر عمل مشروع بانتظار مطابقتك":"Project work order awaiting your match","إجراءات تصحيحية ردّ عليها المتعهد":"Corrective actions answered by contractor","ملاحظات جديدة":"New notes","العقود":"Contracts"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
+</script>
+<style>.my-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--bd)}.my-row:first-of-type{border-top:0}.my-row>i{width:8px;height:8px;border-radius:999px;flex:0 0 8px}.my-row b{font-weight:600}.my-row .small{display:block}</style>

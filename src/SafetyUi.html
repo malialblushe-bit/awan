@@ -91,16 +91,16 @@ var SFX={
    h+='<div><span class="lbl">'+T('مستوى الأهمية')+' <span class="small muted">'+F('الافتراضي مستوى النظام ({0})',st)+'</span></span><div class="chips">'+[['',T('مستوى النظام')],['1','1'],['2','2'],['3','3']].map(function(x){return '<button type="button" class="chip'+(String(u.tier||'')===x[0]?' on':'')+'" onclick="SFX.aSet(\'tier\',\''+x[0]+'\')">'+x[1]+'</button>'}).join('')+'</div><p class="small muted" style="margin:4px 0 0">'+T('مثل إطفاء المطابخ في المستوى 2 ضمن نظام الإطفاء.')+'</p></div>';
    h+='<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p sm" onclick="SFX.aSave()">'+T('حفظ')+'</button>'+(!u.id?'<button class="btn btn-o sm"'+(u.floors.length>1?'':' disabled')+' onclick="SFX.aSave(1)">⧉ '+T('وحدة لكل دور مختار')+'</button>':'')+'<button class="btn btn-o sm" onclick="A.dr.sfu=null;A.dr.sfOpen=0;render()">'+T('إلغاء')+'</button></div>'+(!u.id?'<p class="small muted" style="margin:0">'+T('«وحدة لكل دور مختار» تنشئ وحدة باسم «الاسم · الدور» لكل دور، مثل كشافات الطوارئ لكل دور.')+'</p>':'')+'</div>'}
   S.forEach(function(s){var L=U.filter(function(u){return u.sys===s.k});
-   h+='<div class="card stack" style="gap:6px"><div class="row"><b style="font-size:16px">'+SFX.ICO[s.k]+' '+esc(T(s.ar))+'</b><span class="small muted">'+F('المستوى {0}',s.tier)+' · '+F('{0} بنداً للفحص',(SFX.meta().items[s.k]||[]).length)+'</span></div>';
+   h+='<div class="card stack" style="gap:6px"><div class="row"><b style="font-size:15px">'+SFX.ICO[s.k]+' '+esc(T(s.ar))+'</b><span class="small muted">'+F('المستوى {0}',s.tier)+' · '+F('{0} بنداً للفحص',(SFX.meta().items[s.k]||[]).length)+'</span></div>';
    if(!L.length)h+='<p class="small muted" style="margin:0">'+T('لا وحدات بعد.')+'</p>';
    L.forEach(function(u){h+='<div class="row" style="border-top:1px solid var(--mist);padding-top:6px;gap:8px"><span style="min-width:0"><b data-nt="1">'+esc(u.name)+'</b><br><span class="small muted">'+(u.floors.length?u.floors.map(function(id){return esc(SFX.flName(ho,id))}).join('، '):T('كل المبنى'))+(u.tier!==s.tier?' · '+F('المستوى {0}',u.tier):'')+'</span></span><span style="display:flex;gap:6px;flex:none"><button class="btn btn-o sm" onclick="SFX.aEdit(\''+u.id+'\')">'+T('تعديل')+'</button><button class="btn btn-o sm" data-n="'+esc(u.name)+'" onclick="SFX.aDel(\''+u.id+'\',this.dataset.n)">'+T('حذف')+'</button></span></div>'});
    h+='</div>'});
   return '<div class="stack">'+h+SFX.tgCard(ho)+'</div>'},
  /** مجموعة تيليجرام لبلاغات السلامة الحرجة وحدها */
- tgCard:function(ho){var a=W.a,h='<div class="card stack"><div><h3 style="font-size:16px">'+T('مجموعة تيليجرام لبلاغات السلامة الحرجة')+'</h3><p class="small muted" style="margin:4px 0 0">'+T('البلاغ الحرج وحده يُنشر فوراً بزر «أستلمه»، وما سواه في التطبيق.')+'</p></div>';
+ tgCard:function(ho){var a=W.a,h='<div class="card stack"><div><h3 style="font-size:15px">'+T('مجموعة تيليجرام لبلاغات السلامة الحرجة')+'</h3><p class="small muted" style="margin:4px 0 0">'+T('البلاغ الحرج وحده يُنشر فوراً بزر «أستلمه»، وما سواه في التطبيق.')+'</p></div>';
   if(!a.tgBot)return h+'<div class="alert a-tan">'+T('اربط بوت أعوان أولاً من تبويب «الفنادق».')+'</div></div>';
   if(ho.tgSf)return h+'<div class="alert a-mint">'+T('المجموعة مرتبطة ✓')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p sm" onclick="call(\'apiAdmTgTest\',S.tok,A.dr.hid,1).then(function(r){toast(r.result&&r.result.ok?T(\'وصلت الرسالة التجريبية ✓\'):T(\'لم تصل الرسالة\'),r.result&&r.result.ok?\'\':\'err\')})">'+T('رسالة تجريبية')+'</button><button class="btn btn-o sm" onclick="A.drun(\'apiAdmTgUnlink\',A.dr.hid,1).then(function(){toast(T(\'فُك الربط.\'))})">'+T('فك الربط')+'</button></div></div>';
-  if(ho.tg_sf_code)h+='<ol class="small" style="margin:0;padding-inline-start:20px;line-height:2"><li>'+T('أنشئ مجموعة تيليجرام للسلامة باسم الفندق.')+'</li><li>'+F('أضف إليها البوت {0} وفنيي متعهد السلامة ومشرفهم ومهندسنا.','<b dir="ltr">@'+esc(a.tgBot)+'</b>')+'</li><li>'+T('اكتب في المجموعة:')+' <b dir="ltr" style="font-size:16px;background:var(--tan);padding:2px 8px;border-radius:6px">/link '+esc(ho.tg_sf_code)+'</b></li></ol>';
+  if(ho.tg_sf_code)h+='<ol class="small" style="margin:0;padding-inline-start:20px;line-height:2"><li>'+T('أنشئ مجموعة تيليجرام للسلامة باسم الفندق.')+'</li><li>'+F('أضف إليها البوت {0} وفنيي متعهد السلامة ومشرفهم ومهندسنا.','<b dir="ltr">@'+esc(a.tgBot)+'</b>')+'</li><li>'+T('اكتب في المجموعة:')+' <b dir="ltr" style="font-size:15px;background:var(--tan);padding:2px 8px;border-radius:6px">/link '+esc(ho.tg_sf_code)+'</b></li></ol>';
   return h+'<div><button class="btn '+(ho.tg_sf_code?'btn-o':'btn-p')+' sm" onclick="A.drun(\'apiAdmTgCode\',A.dr.hid,1)">'+T(ho.tg_sf_code?'رمز جديد':'إنشاء رمز الربط')+'</button></div></div>'}
 };
 
@@ -128,7 +128,7 @@ SFX.slaSave=function(){var v=A.f.slv,d={reason:A.f.rsn||'',resp_cr:v.resp_cr,res
  R.render=function(){r0();var s=R.st,b=R.b;if(!b||R.err)return;
   if(s.step===1&&b.has&&b.has.sf){var g=document.querySelector('#app .grid.g2');if(g){var bt=document.createElement('button');bt.className='cat'+(s.type==='sf'?' on':'');bt.setAttribute('data-sf','1');bt.innerHTML='<b style="font-size:20px">'+T('سلامة')+'</b><span class="small" style="color:var(--ink2)">'+T('إنذار، مضخات، مولدات، مخارج الطوارئ، إطفاء')+'</span>';bt.onclick=function(){R.st.sym='';R.st.note='';R.st.trapped='';R.st.pests=[];R.st.sys='';R.st.sev='';R.st.equip='';R.set('type','sf')};g.appendChild(bt);var al=document.querySelector('#app .alert.a-tan');if(al&&/لا توجد عقود/.test(al.textContent))al.remove()}}
   if(s.type==='sf'&&s.step===2){var st=document.querySelector('#app .wrap .stack');if(st){st.innerHTML=SFX.reqStep2();tr(st);R.chk()}}
-  if(s.type==='sf'&&s.step===3){var cd=document.querySelector('#app .wrap .stack .card');if(cd){var rows=[['النظام',SFX.name(s.sys)+(s.equip?' · '+s.equip:'')],['الوضع',(SFX.SEVW[s.sev]||['',''])[1]]];cd.insertAdjacentHTML('afterbegin',rows.map(function(r){return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--mist);font-size:14px"><span class="muted">'+T(r[0])+'</span><b>'+esc(T(r[1]))+'</b></div>'}).join(''))}}
+  if(s.type==='sf'&&s.step===3){var cd=document.querySelector('#app .wrap .stack .card');if(cd){var rows=[['النظام',SFX.name(s.sys)+(s.equip?' · '+s.equip:'')],['الوضع',(SFX.SEVW[s.sev]||['',''])[1]]];cd.insertAdjacentHTML('afterbegin',rows.map(function(r){return '<div class="row" style="padding:11px 0;border-bottom:1px solid var(--mist);font-size:15px"><span class="muted">'+T(r[0])+'</span><b>'+esc(T(r[1]))+'</b></div>'}).join(''))}}
  };
  R.ok=function(){var s=R.st;if(s.type==='sf'&&s.step===2)return !!s.floor&&!!s.sys&&!!s.sev&&(!!s.sym||String(s.note||'').trim().length>2);return ok0()};
  R.dups=function(){var s=R.st;if(s.type!=='sf')return dp0();var nr=function(x){return String(x||'').replace(/\s/g,'')};
@@ -261,7 +261,7 @@ Object.assign(SFX,{
 SFX.aView=function(){var ho=A.dh();if(!ho)return '';var U=ho.sfu||[],S=SFX.sysL(),h='';
  h+='<div class="nums" style="grid-template-columns:repeat(5,minmax(0,1fr))">'+S.map(function(s){return '<div><b>'+U.filter(function(u){return u.sys===s.k}).length+'</b><span>'+SFX.ICO[s.k]+' '+esc(T(s.ar))+'</span></div>'}).join('')+'</div>';
  h+=SFX.cfgView(ho);
- h+='<h3 style="font-size:16px;margin:4px 0 0">'+T('الوحدات')+'</h3>';
+ h+='<h3 style="font-size:15px;margin:4px 0 0">'+T('الوحدات')+'</h3>';
  S.forEach(function(s){h+=SFX.uList(ho,s,U.filter(function(u){return u.sys===s.k}))});
  if(!A.dr.sfOpen)h+='<button class="btn btn-o" style="align-self:flex-start" onclick="A.dr.sfu=null;A.dr.sfOpen=1;render()">+ '+T('وحدة أخرى خارج القالب')+'</button>';
  else{var u=SFX.aDraft(),st=(S.filter(function(s){return s.k===u.sys})[0]||{}).tier;
@@ -330,14 +330,14 @@ SFX.askSend=function(){var st=C.ska;if(!st)return;if(!String(st.by||'').trim()){
  var h='<div style="margin-top:10px"><p class="small" style="margin:0 0 6px;font-weight:700;color:var(--goldD)">'+T('فحص واختبار دوري')+' · '+dmy(r.at)+' '+hm(r.at)+(r.techs?' · '+esc(r.techs):'')+'</p>';
  us.forEach(function(u){var g=String((r.grid||{})[u]||''),IT=(r.items||{})[u]||(SFX.meta().items||{})[u]||[],bad=[],na=0,ok=0;g.split('').forEach(function(c,i){if(c==='o')bad.push(i);else if(c==='n')na++;else ok++});var wk=(r.working||{})[u];
   h+='<div style="border:1px solid '+(bad.length||wk==='لا'?'var(--st-inf,#B4483A)':'var(--bd)')+';border-radius:12px;padding:10px 12px;margin-bottom:8px"><div class="row" style="flex-wrap:wrap"><b>'+SFX.ICO[u]+' '+esc(T(SFX.name(u)))+'</b><span class="pill '+(wk==='لا'?'st-late':'st-closed')+'">'+T(wk==='لا'?'متوقف':'يعمل')+'</span></div><p class="small" style="margin:4px 0 0"><b style="color:var(--green)">'+F('{0} سليم',ok)+'</b> · <b style="color:var(--redD)">'+F('{0} يحتاج صيانة',bad.length)+'</b> · <span class="muted">'+F('{0} لا ينطبق',na)+'</span></p>'+(bad.length?'<p class="small" style="margin:4px 0 0;color:var(--redD)">'+bad.map(function(i){return (i+1)+'. <span data-nt="1">'+esc(T(IT[i]||''))+'</span>'}).join(' · ')+'</p>':'')+'</div>'});
- [['replaced','القطع المستبدلة'],['toreplace','بنود تحتاج استبدالاً أو إعادة صيانة'],['others','أخرى']].forEach(function(k){if(r[k[0]])h+='<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--mist);font-size:14px"><span class="muted" style="width:150px;flex:none">'+T(k[1])+'</span><b style="font-weight:600">'+esc(r[k[0]])+'</b></div>'});
+ [['replaced','القطع المستبدلة'],['toreplace','بنود تحتاج استبدالاً أو إعادة صيانة'],['others','أخرى']].forEach(function(k){if(r[k[0]])h+='<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--mist);font-size:15px"><span class="muted" style="width:150px;flex:none">'+T(k[1])+'</span><b style="font-weight:600">'+esc(r[k[0]])+'</b></div>'});
  return h+'</div>'}})();
 render();
 </script>
 <style>
 .sfsys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .sfsys button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 6px;border:1.5px solid var(--bd);border-radius:12px;background:var(--card);color:var(--navy);font:inherit;cursor:pointer;min-height:76px}
-.sfsys button i{font-style:normal;font-size:22px;line-height:1}
+.sfsys button i{font-style:normal;font-size:20px;line-height:1}
 .sfsys button b{font-size:13px}
 .sfsys button.on{border-color:var(--gold);background:var(--sand);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 35%,transparent)}
 @media(max-width:520px){.sfsys{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -353,21 +353,21 @@ render();
 .sfsev.cr{background:var(--st-inf,#B4483A);color:#fff}.sfsev.md{background:var(--tan);color:var(--goldDD,var(--navy))}.sfsev.mn{background:var(--mist);color:var(--ink2)}
 .sfbld{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}@media(max-width:600px){.sfbld{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sfb{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 6px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--navy);font:inherit;cursor:pointer}
-.sfb i{font-style:normal;font-size:22px}.sfb b{font-size:14px}.sfb span{font-size:12px;font-weight:600}
+.sfb i{font-style:normal;font-size:20px}.sfb b{font-size:15px}.sfb span{font-size:12px;font-weight:600}
 .sfb.ok{background:color-mix(in srgb,var(--st-okT,#2E6B4F) 12%,var(--card))}.sfb.ok span{color:var(--st-okT,#2E6B4F)}
 .sfb.plan{background:color-mix(in srgb,#3E6E9E 12%,var(--card));border-color:#3E6E9E}.sfb.plan span{color:#3E6E9E}.sfb.open{background:var(--tan);border-color:var(--gold)}.sfb.open span{color:var(--goldD)}
 .sfb.down{background:var(--st-inf,#B4483A);border-color:var(--st-inf,#B4483A);color:#fff}.sfb.down b,.sfb.down span{color:#fff}
 .sfb.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 45%,transparent)}
 .sfhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 .sfrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--mist)}
-.sfl{font-size:14px;font-weight:600;min-width:0}
+.sfl{font-size:15px;font-weight:600;min-width:0}
 .sfctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .sfctl .chip,.sfline .chip{min-height:36px}
 .inp.sfnum{width:76px;min-height:38px;padding:6px 8px;text-align:center}
 .inp.sfsel{width:auto;max-width:200px;min-height:38px;padding:6px 8px}
 .inp.sfplace{flex:1 1 160px;min-height:38px;padding:6px 10px}
 .sfline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0}
-.sfprog{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;color:var(--ink2)}.sfprog i{flex:1;height:6px;border-radius:6px;background:var(--bd);overflow:hidden}.sfprog b{display:block;height:100%;background:var(--gold)}.sfst{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--bd);color:var(--muted);white-space:nowrap}.sfst.ok{background:var(--st-ok);color:var(--st-okT)}.sfst.dt{background:rgba(200,160,60,.18);color:var(--goldD)}.sfltf{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:4px}.sfltc{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border:1px solid var(--bd);border-radius:10px;background:var(--card)}.sfltc .inp.sfnum{width:58px;min-height:34px}
+.sfprog{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;color:var(--ink2)}.sfprog i{flex:1;height:6px;border-radius:6px;background:var(--bd);overflow:hidden}.sfprog b{display:block;height:100%;background:var(--gold)}.sfst{font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--bd);color:var(--muted);white-space:nowrap}.sfst.ok{background:var(--st-ok);color:var(--st-okT)}.sfst.dt{background:rgba(200,160,60,.18);color:var(--goldD)}.sfltf{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:4px}.sfltc{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border:1px solid var(--bd);border-radius:10px;background:var(--card)}.sfltc .inp.sfnum{width:58px;min-height:34px}
 .sfsub{padding:10px 12px;border:1px dashed var(--bd);border-radius:12px;margin:8px 0;background:var(--card)}
 .sfzone{border-top:1px solid var(--mist);padding:6px 0}
 .chip.sfu.on{background:var(--tan);border-color:var(--gold);color:var(--goldD)}
@@ -378,11 +378,11 @@ render();
 .sfchev{color:var(--muted)}
 .sfacc-b{padding:0 14px 12px}
 .sfuk{color:var(--goldD);font-weight:700}
-.sfconf{font-size:11px;font-weight:700;color:var(--green);background:color-mix(in srgb,var(--green) 12%,var(--card));padding:1px 7px;border-radius:999px}
+.sfconf{font-size:12px;font-weight:700;color:var(--green);background:color-mix(in srgb,var(--green) 12%,var(--card));padding:1px 7px;border-radius:999px}
 .sfsave{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--card);padding-top:8px}
-.sfcrit{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;vertical-align:middle}
+.sfcrit{font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px;vertical-align:middle}
 .sfcrit.dn{background:color-mix(in srgb,var(--st-inf,#B4483A) 14%,var(--card));color:var(--st-inf,#B4483A)}
 .sfcrit.gp{background:var(--tan);color:var(--goldD)}
 .sfcrit.wk{background:var(--mist);color:var(--ink2)}
-.sfwhy{margin:0;font-size:14px;font-weight:600}.sfwhy.dn{color:var(--st-inf,#B4483A)}
+.sfwhy{margin:0;font-size:15px;font-weight:600}.sfwhy.dn{color:var(--st-inf,#B4483A)}
 </style>
