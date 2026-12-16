@@ -4,7 +4,7 @@
  * كل عمود: [الاسم، الوصف].
  */
 
-var SCHEMA_VERSION = 59;
+var SCHEMA_VERSION = 60;
 
 /** رابط تطبيق الويب الثابت (يُملأ بعد أول نشر) */
 var WEB_URL = 'https://script.google.com/macros/s/AKfycby6A1m7aPlKq-uEogP5nm42tBLkohPMWvv7dJjunFZ7kIuvGQWExF-ylflk0JsN7YCtZA/exec';
@@ -30,7 +30,7 @@ var SCHEMA = [
   { name: 'Rooms', cols: [
     ['room_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['floor_id', 'الدور'], ['number', 'رقم الغرفة أو اسم المرفق'],
     ['ac_units', 'وحدات التكييف (مفصولة بفاصلة)'], ['kind', 'room = غرفة · facility = مرفق'],
-    ['ftype', 'نوع المرفق (لدورية المكافحة؛ الغرف: غرف النزلاء)'], ['area', 'المساحة م² (للمحلات التجارية)']] },
+    ['ftype', 'نوع المرفق (لدورية المكافحة؛ الغرف: غرف النزلاء)'], ['area', 'المساحة م² (للمحلات التجارية)'], ['lease', 'قابل للتأجير (المحلات وصالات الطعام)']] },
 
   { name: 'Elevators', cols: [
     ['elev_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['name', 'الاسم'], ['active', 'نشط'],
@@ -219,9 +219,12 @@ var SCHEMA = [
   { name: 'LsReports', cols: [
     ['rep_id', 'المعرّف'], ['lease_id', 'العقد'], ['kind', 'in استلام · out تسليم · now حالة حالية'], ['items', 'البنود JSON [{d, n, s: ok/bad/na, note, ph}]'], ['note', 'ملاحظة'],
     ['by_name', 'أعدّه'], ['by_role', 'دوره'], ['at', 'الوقت'], ['ack_at', 'أقرّ المستأجر']] },
+  // الإجراءات التصحيحية للمرافق المؤجرة (كانت «المخالفات»؛ قرار صاحب المشروع 16 ديسمبر): الدرجة عند التصعيد فقط
   { name: 'LsViols', cols: [
-    ['viol_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المحل'], ['type', 'النوع'], ['level', 'warn تنبيه · w1 إنذار أول · w2 إنذار ثانٍ'], ['clause', 'الفقرة'], ['note', 'الوصف'],
-    ['photos', 'الصور'], ['status', 'draft مسودة من الجولة · sent · closed · void'], ['src', 'الجولة'], ['by_name', 'سجّلها'], ['by_role', 'دوره'], ['at', 'الوقت'], ['sent_at', 'أُرسلت'], ['seen_at', 'اطّلع المستأجر'], ['close_note', 'الإغلاق']] },
+    ['viol_id', 'المعرّف'], ['lease_id', 'العقد'], ['room_id', 'المرفق'], ['type', 'النوع'], ['level', 'التصعيد: فارغ · warn تنبيه · w1 إنذار أول · w2 إنذار ثانٍ'], ['clause', 'الفقرة'], ['note', 'الملاحظة'],
+    ['photos', 'الصور'], ['status', 'draft مسودة من الجولة · open · verify بانتظار التحقق (الجوهري) · closed · void'], ['src', 'الجولة'], ['by_name', 'أصدره'], ['by_role', 'دوره'], ['at', 'الوقت'], ['sent_at', 'أُرسل'], ['seen_at', 'اطّلع المستأجر'], ['close_note', 'الإغلاق'],
+    ['by_id', 'المُصدِر (مستخدم)'], ['impact', 'الأثر'], ['fix', 'التصحيح المطلوب'], ['due', 'المهلة'], ['major', 'جوهري'], ['fix_note', 'تأكيد المستأجر'], ['fix_ph', 'صورة التصحيح'], ['fix_at', 'وقت التأكيد'],
+    ['ver_by', 'تحقق'], ['ver_at', 'وقت التحقق'], ['elog', 'السجل JSON [{at, by, role, act, lv, note}]']] },
   { name: 'LsRounds', cols: [
     ['round_id', 'المعرّف'], ['hotel_id', 'الفندق'], ['cat', 'ct · tc · or'], ['month', 'الشهر'], ['res', 'النتائج JSON {المحل: {البند: {s, n, ph}}}'], ['by_name', 'أجراها'], ['by_role', 'دوره'], ['at', 'الوقت']] },
 

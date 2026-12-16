@@ -2260,9 +2260,30 @@ t('عقود المحلات (2): دليل المؤجر والإقرار، الا�
   eq(run(`apiLsAct('${du}', 'round', { cat: 'or', hotel: '${L.hotel_id}', res: { '${sh[0]}': { '${it}': { s: 'bad', n: 'أُغلق 10 مساءً' } } } })`).bad, 1);
   const dv = run(`Db.find('LsViols', v => v.status === 'draft')`); eq(String(dv.clause), '4.2');
   eq(run(`apiEngBoot('${tn}')`).viols.length, 0, 'المسودة لا تصل المستأجر');
-  run(`apiLsAct('${cs}', 'violSend', { id: '${dv.viol_id}', level: 'w1' })`);
-  const tv = run(`apiEngBoot('${tn}')`).viols; eq(tv.length, 1); eq(tv[0].level, 'w1');
-  run(`apiTnAct('${tn}', 'violAck', { lease: '${L.lease_id}', id: '${dv.viol_id}' })`); eq(!!run(`Db.get('LsViols', '${dv.viol_id}').seen_at`), true);
+  throws(`apiLsAct('${cs}', 'violSend', { id: '${dv.viol_id}' })`, 'الأثر');
+  run(`apiLsAct('${cs}', 'violSend', { id: '${dv.viol_id}', impact: 'إزعاج النزلاء', fix: 'الإغلاق 11 مساءً' })`);
+  const tv = run(`apiEngBoot('${tn}')`).viols; eq(tv.length, 1); eq(tv[0].status, 'open'); eq(tv[0].level, '');
+  // الإجراء العادي: المستأجر يغلقه بتأكيده وصورة، والمُصدِر يعيد فتحه خلال 7 أيام
+  throws(`apiTnAct('${tn}', 'caFix', { lease: '${L.lease_id}', id: '${dv.viol_id}' })`, 'صورة');
+  run(`apiTnAct('${tn}', 'caFix', { lease: '${L.lease_id}', id: '${dv.viol_id}', ph: 'data:image/jpeg;base64,AAAA', note: 'عُدّل الدوام' })`);
+  eq(run(`Db.get('LsViols', '${dv.viol_id}').status`), 'closed');
+  throws(`apiLsAct('${du}', 'caReopen', { id: '${dv.viol_id}', note: 'x' })`, 'مُصدِر الإجراء');
+  run(`apiLsAct('${cs}', 'caReopen', { id: '${dv.viol_id}', note: 'ما زال يغلق متأخراً' })`); eq(run(`Db.get('LsViols', '${dv.viol_id}').status`), 'open');
+  // المهندس يصدر إجراءً جوهرياً مباشرة: تأكيد المستأجر ← بانتظار تحققه؛ ويصعّده بنفسه
+  throws(`apiLsAct('${du}', 'viol', { lease: '${L.lease_id}', note: 'x', impact: 'y', fix: 'z' })`, 'لأخصائي العقود ومدير الفندق ومهندس الصيانة');
+  const cv = run(`apiLsAct('${eng}', 'viol', { lease: '${L.lease_id}', room: '${sh[0]}', type: 'تمديد كهربائي', note: 'تمديد مكشوف خلف الكاونتر', impact: 'خطر حريق', fix: 'تمديد داخل مواسير معتمدة', major: true })`).id;
+  eq(run(`apiEngBoot('${tn}')`).viols.length, 2);
+  run(`apiLsAct('${eng}', 'caEsc', { id: '${cv}', level: 'warn', note: 'خطر قائم' })`); eq(run(`Db.get('LsViols', '${cv}').level`), 'warn');
+  throws(`apiLsAct('${eng}', 'caEsc', { id: '${cv}', level: 'warn' })`, 'أعلى');
+  eq(run(`Db.get('Leases', '${L.lease_id}').log`).indexOf('caEsc') !== -1, true, 'التصعيد في سجل العقد');
+  run(`apiTnAct('${tn}', 'violAck', { lease: '${L.lease_id}', id: '${cv}' })`);
+  run(`apiTnAct('${tn}', 'caFix', { lease: '${L.lease_id}', id: '${cv}', ph: 'data:image/jpeg;base64,AAAA' })`); eq(run(`Db.get('LsViols', '${cv}').status`), 'verify');
+  throws(`apiLsAct('${eng}', 'caVerify', { id: '${cv}', ok: false })`, 'لم يُصحَّح');
+  run(`apiLsAct('${eng}', 'caVerify', { id: '${cv}', ok: false, note: 'مواسير غير معتمدة' })`); eq(run(`Db.get('LsViols', '${cv}').status`), 'open');
+  run(`apiTnAct('${tn}', 'caFix', { lease: '${L.lease_id}', id: '${cv}', ph: 'data:image/jpeg;base64,AAAA' })`);
+  run(`apiLsAct('${eng}', 'caVerify', { id: '${cv}', ok: true })`); eq(run(`Db.get('LsViols', '${cv}').status`), 'closed');
+  // المرفق القابل للتأجير: علامة على أي مرفق، ولا تُلغى وهو في عقد ساري
+  throws(`apiAdmFacilityLease('${adminTok}', '${sh[0]}', false)`, 'عقد ساري');
 });
 
 t('السرعة: rdate_ بتوقيت الرياض، وتدفئة الذاكرة المؤقتة ومشغّلها', () => {

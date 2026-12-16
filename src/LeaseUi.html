@@ -72,13 +72,13 @@ var LS={b:null,tab:'list',h:'',q:'',flt:'',sel:null,dt:'c',chan:'tn',f:null,busy
  view:function(){var b=LS.D();if(!b){LS.load();return '<div class="card muted" style="text-align:center">…</div>'}
   if(LS.f)return LS.page()+LS.modal();return LS.page()},
  page:function(){var b=LS.D();if(LS.sel&&LS.lease(LS.sel))return LS.detail(LS.lease(LS.sel));
-  var h='<div class="stack">',TB=[['list','عقود المحلات']];if(LS.ed())TB.push(['defs','الأنشطة والرخص']);if((b.can2||{}).cats&&b.can2.cats.length)TB.push(['round','الجولة الدورية']);if(TB.length>1)h+='<div class="subnav" role="tablist">'+TB.map(function(x){return '<button role="tab" class="'+(LS.tab===x[0]?'on':'')+'" onclick="LS.tab=\''+x[0]+'\';render()">'+T(x[1])+'</button>'}).join('')+'</div>';
+  var h='<div class="stack">',TB=[['list','عقود المحلات']];if(LS.ed())TB.push(['defs','الأنشطة والرخص']);if(TB.length>1)h+='<div class="subnav" role="tablist">'+TB.map(function(x){return '<button role="tab" class="'+(LS.tab===x[0]?'on':'')+'" onclick="LS.tab=\''+x[0]+'\';render()">'+T(x[1])+'</button>'}).join('')+'</div>';
   if(LS.tab==='defs'&&LS.ed())return h+LS.defsView()+'</div>';
   if(LS.tab==='round'&&LS.roundView)return h+LS.roundView()+'</div>';
   if(b.hotels.length>1)h+='<div class="seg">'+[['','كل الفنادق']].concat(b.hotels.map(function(x){return [x.id,x.name]})).map(function(x){return '<button class="'+(LS.h===x[0]?'on':'')+'" data-h="'+x[0]+'" onclick="LS.h=this.dataset.h;render()">'+esc(T(x[1]))+'</button>'}).join('')+'</div>';
   var vis=b.leases.filter(function(l){return (!LS.h||l.hotel===LS.h)&&LS.live(l,b.today)});
   var FLr=LS.FLr?LS.FLr():LS.FL;if(FLr.length||LS.ed()||(LS.roundsDue&&LS.roundsDue().length)){var tot={};FLr.forEach(function(x){tot[x[0]]=0});vis.forEach(function(l){var s=LS.sum(l);FLr.forEach(function(x){tot[x[0]]+=(typeof s[x[0]]==='boolean'?(s[x[0]]?1:0):(s[x[0]]?1:0))})});
-   var any=LS.FL.filter(function(x){return tot[x[0]]});
+   var any=FLr.filter(function(x){return tot[x[0]]});
    h+='<div class="card stack"><h3 style="margin:0">'+T('عليك الآن')+'</h3>'+(any.length?'<div class="ls-k">'+any.map(function(x){return '<button class="'+(LS.flt===x[0]?'on':'')+'" onclick="LS.flt=LS.flt===\''+x[0]+'\'?\'\':\''+x[0]+'\';render()"><span class="small muted">'+T(x[1])+'</span><b class="'+(['bad','late'].indexOf(x[0])!==-1?'r':'')+'">'+tot[x[0]]+'</b></button>'}).join('')+'</div>':'<p class="muted" style="margin:0">'+T('لا شيء يحتاج انتباهك')+'</p>')+'</div>'}
   h+=LS.occ(vis);
   h+='<div class="row" style="flex-wrap:wrap">'+(LS.ed()?'<button class="btn btn-p" onclick="LS.newLease()">'+T('+ عقد محل')+'</button>':'<span></span>')+'<div style="display:flex;gap:6px;align-items:center"><input class="inp" style="max-width:220px" placeholder="'+T('بحث باسم المستأجر')+'" value="'+esc(LS.q)+'" oninput="LS.q=this.value;LS.qT&&clearTimeout(LS.qT);LS.qT=setTimeout(render,300)"><button class="chip'+(LS.old?' on':'')+'" onclick="LS.old=!LS.old;render()">'+T('المنتهية')+'</button></div></div>';
@@ -108,7 +108,7 @@ var LS={b:null,tab:'list',h:'',q:'',flt:'',sel:null,dt:'c',chan:'tn',f:null,busy
 
  // ───── تفاصيل العقد ─────
  detail:function(l){var b=LS.D(),tn=LS.ten(l.tenant),s=LS.sum(l);
-  var tabs=[['c','العقد'],['o','الالتزامات',s.obl||0],['l','الرخص',s.bad+s.pend],['p','الدفعات',s.late],['m','المراسلات',s.tnMsg+s.inn],['w','تصاريح العمل',(s.pw||0)+(s.hand||0)],['r','المحاضر'],['v','المخالفات',s.dr||0],['g','السجل']];if(!LS.ed())tabs.pop();
+  var tabs=[['c','العقد'],['o','الالتزامات',s.obl||0],['l','الرخص',s.bad+s.pend],['p','الدفعات',s.late],['m','المراسلات',s.tnMsg+s.inn],['w','تصاريح العمل',(s.pw||0)+(s.hand||0)],['r','المحاضر'],['v','الإجراءات التصحيحية',s.ca||0],['g','السجل']];if(!LS.ed())tabs.pop();
   var h='<div class="stack"><div class="row"><div><h2 style="margin:0;font-size:19px" data-nt="1">'+esc(tn.name)+'</h2><span class="small muted" data-nt="1">'+esc(LS.hn(l.hotel))+' · '+esc(l.id)+'</span></div><button class="btn btn-o sm" onclick="LS.sel=null;render()">'+T('رجوع للقائمة')+'</button></div>';
   h+='<div class="ls-tabs" role="tablist">'+tabs.map(function(x){return '<button role="tab" class="'+(LS.dt===x[0]?'on':'')+'" onclick="LS.dt=\''+x[0]+'\';LS.pay=null;LS.lf=null;render()">'+T(x[1])+(x[2]?' <span class="pill st-late" style="padding:1px 7px">'+x[2]+'</span>':'')+'</button>'}).join('')+'</div>';
   h+=({c:LS.dC,l:LS.dL,p:LS.dP,m:LS.dM,g:LS.dG,o:LS.dO,w:LS.dW,r:LS.dR,v:LS.dV}[LS.dt]||LS.dC)(l);return h+'</div>'},
@@ -153,7 +153,7 @@ var LS={b:null,tab:'list',h:'',q:'',flt:'',sel:null,dt:'c',chan:'tn',f:null,busy
  defsView:function(){var b=LS.D(),lics=b.defs.filter(function(x){return x.kind==='lic'}),acts=b.defs.filter(function(x){return x.kind==='act'}),e=LS.de||{};
   var h='<div class="card stack"><h3 style="margin:0">'+T('أنواع الرخص')+'</h3>'+lics.map(function(x){return e.id===x.id?LS.defForm('lic',x):'<div class="ls-row"><span><b data-nt="1">'+esc(x.ar)+'</b>'+(x.issuer?' <span class="small muted" data-nt="1">· '+esc(x.issuer)+'</span>':'')+(x.general?' <span class="pill st-assigned">'+T('رخصة عامة')+'</span>':'')+(x.active?'':' <span class="pill st-late">'+T('موقوف')+'</span>')+'</span><button class="btn btn-o sm" onclick="LS.de={id:\''+x.id+'\'};render()">'+T('تعديل')+'</button></div>'}).join('')+(e.id==='lic'?LS.defForm('lic',{}):'<button class="btn btn-o sm" style="align-self:flex-start" onclick="LS.de={id:\'lic\'};render()">'+T('إضافة')+'</button>')+'</div>';
   h+='<div class="card stack"><h3 style="margin:0">'+T('الأنشطة')+'</h3>'+acts.map(function(x){return e.id===x.id?LS.defForm('act',x):'<div class="ls-row"><span><b data-nt="1">'+esc(x.ar)+'</b> <span class="small muted" data-nt="1">· '+(x.lics.map(function(k){return esc(LS.def(k).ar)}).join('، ')||'—')+'</span>'+(x.active?'':' <span class="pill st-late">'+T('موقوف')+'</span>')+'</span><button class="btn btn-o sm" onclick="LS.de={id:\''+x.id+'\'};render()">'+T('تعديل')+'</button></div>'}).join('')+(e.id==='act'?LS.defForm('act',{}):'<button class="btn btn-o sm" style="align-self:flex-start" onclick="LS.de={id:\'act\'};render()">'+T('إضافة')+'</button>')+'</div>';
-  h+='<div class="card stack"><h3 style="margin:0">'+T('مساحات المحلات')+'</h3><p class="small muted" style="margin:0">'+T('تُعرَّف المحلات في الإدارة ← الفنادق ← الأدوار والمرافق بنوع «محلات تجارية».')+'</p>';
+  h+='<div class="card stack"><h3 style="margin:0">'+T('مساحات المحلات')+'</h3><p class="small muted" style="margin:0">'+T('تُعرَّف المرافق المؤجرة في الإعدادات الأساسية ← الفنادق ← الأدوار والمرافق بعلامة «🔑 للتأجير».')+'</p>';
   h+=b.shops.length?b.shops.map(function(s){return '<div class="ls-row"><span><b data-nt="1">'+esc(s.name)+'</b> <span class="small muted" data-nt="1">· '+esc(LS.hn(s.hotel))+(s.floor?' · '+esc(s.floor):'')+'</span></span><span style="display:flex;gap:4px;align-items:center"><input class="inp" style="width:90px" inputmode="decimal" value="'+esc(s.area)+'" aria-label="'+T('المساحة')+'"><span class="small">'+T('م²')+'</span><button class="btn btn-o sm" onclick="LS.run(\'area\',{room:\''+s.id+'\',area:this.parentNode.querySelector(\'input\').value},\'حُفظ.\')">'+T('حفظ')+'</button></span></div>'}).join(''):'<p class="muted" style="margin:0">'+T('لا محلات معرّفة بعد.')+'</p>';
   return h+'</div>'},
  defForm:function(kind,x){var b=LS.D(),f=LS.de;if(!f.init){f.init=1;f.ar=x.ar||'';f.en=x.en||'';f.issuer=x.issuer||'';f.general=!!x.general;f.lics=(x.lics||[]).slice();f.active=x.active!==false}
@@ -206,20 +206,23 @@ var LS={b:null,tab:'list',h:'',q:'',flt:'',sel:null,dt:'c',chan:'tn',f:null,busy
 };
 (function(){var D={"أضف الأنشطة ورخصها من «الأنشطة والرخص».":"Add activities and their licences under “Activities and licences”.","الملف كبير (الحد 8 ميجابايت).":"File too large (8 MB max).","اكتب البداية والنهاية.":"Enter start and end.","اختر المستأجر.":"Choose the tenant.","أكمل اسم المنشأة وضابط الاتصال وبريده.":"Complete the business name, contact person and email.","اختر محلاً واحداً على الأقل.":"Choose at least one shop.","اختر نشاط كل محل.":"Choose each shop’s activity.","إنشاء العقد":"Lease created","نسخة موقعة":"Signed copy","رخصة":"Licence","رخصة من المستأجر":"Licence from tenant","اعتماد رخصة":"Licence approved","رفض رخصة":"Licence rejected","سداد":"Payment","إلغاء سداد":"Payment undone","تأكيد":"Confirm"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 
-// أخصائي العقود: صفحة واحدة (كالمالية). مشرف النظام: تبويب «عقود المحلات» في «المتعهدون والعقود». الاطلاع: «خدمات المرافق ← المحلات المؤجرة»
+// أخصائي العقود (قرار صاحب المشروع 16 ديسمبر): شريط الفريق بوحدتين: «الإدارة» (عقود التأجير والأنشطة والرخص) و«خدمات المرافق» (خريطة المرافق المؤجرة).
+// مشرف النظام: «الإدارة ← عقود التأجير». الاطلاع والعمليات: «خدمات المرافق ← المرافق المؤجرة»
 (function(){var wr=W.render;W.render=function(){
   if(S.tok&&W.b&&!W.must&&W.b.cs){var right='<div style="text-align:left"><p style="margin:0;font-size:14px;font-weight:700" data-nt="1">'+esc(W.b.me.name)+'</p><p style="margin:0;font-size:12px;color:var(--goldL)">'+T('أخصائي العقود')+'</p></div><button class="btn sm" style="background:rgba(255,255,255,.12);color:#fff" onclick="W.logout()">'+T('خروج')+'</button>';
-   $('#app').innerHTML=hdr(T('عقود المحلات'),right)+'<div class="wrap wide">'+LS.view()+'</div>';tr(document.getElementById('app'));return}
+   if(W.tab!=='svc')W.tab='adm';LS.ctx=W.tab==='svc'?'svc':'adm';
+   var nav='<nav class="topnav"><button class="'+(W.tab==='adm'?'on':'')+'" onclick="W.tab=\'adm\';LS.sel=null;LS.tab=\'list\';render()">'+T('الإدارة')+'</button><button data-svc="1" class="'+(W.tab==='svc'?'on':'')+'" onclick="W.tab=\'svc\';LS.sel=null;LS.tab=\'map\';render()">'+T('خدمات المرافق')+'</button></nav>';
+   $('#app').innerHTML=hdr('',right,nav)+'<div class="wrap">'+(W.tab==='svc'?'<div class="stack"><div class="subnav" role="tablist"><button role="tab" class="on">'+T('المرافق المؤجرة')+'</button></div>'+LS.view()+'</div>':LS.view())+'</div>';tr(document.getElementById('app'));try{NAV.apply()}catch(e){}return}
   if(S.tok&&W.b&&!W.must&&W.b.tn)return TN.render();
   return wr()}})();
 (function(){var c1=A.contracts;A.contracts=function(){
-  var btn='<button role="tab" class="'+(A.ch==='ls'?'on':'')+'" onclick="A.ch=\'ls\';LS.sel=null;LS.b=null;render()">'+T('عقود المحلات')+'</button>';
-  if(A.ch==='ls'){var sv=A.ch;A.ch='hist';var h=c1();A.ch=sv;var i=h.indexOf('class="subnav"'),j=h.indexOf('</div>',i);var sub=h.slice(h.lastIndexOf('<div',i),j).replace(/ class="on"/g,' class=""')+btn+'</div>';return '<div class="stack">'+sub+LS.view()+'</div>'}
+  var btn='<button role="tab" class="'+(A.ch==='ls'?'on':'')+'" onclick="A.ch=\'ls\';LS.sel=null;LS.b=null;LS.tab=\'list\';render()">'+T('عقود التأجير')+'</button>';
+  if(A.ch==='ls'){var sv=A.ch;A.ch='hist';var h=c1();A.ch=sv;var i=h.indexOf('class="subnav"'),j=h.indexOf('</div>',i);var sub=h.slice(h.lastIndexOf('<div',i),j).replace(/ class="on"/g,' class=""')+btn+'</div>';LS.ctx='adm';return '<div class="stack">'+sub+LS.view()+'</div>'}
   var o=c1(),k=o.indexOf('class="subnav"');if(k<0)return o;var e=o.indexOf('</div>',k);return o.slice(0,e)+btn+o.slice(e)}})();
 (function(){var s0=SVC.subs,v0=SVC.view;
- SVC.subs=function(){var r=s0();if(['admin','gm','om','duty','management','engineer','fo'].indexOf(W.b.me.role)!==-1&&!isLD())r.push(['ls','المحلات المؤجرة']);return r};
- var g0=SVC.go;SVC.go=function(k){if(k==='ls'){LS.b=null;LS.sel=null}return g0(k)};
- SVC.view=function(){if(SVC.sub!=='ls')return v0();var subs=SVC.subs();return '<div class="stack"><div class="subnav" role="tablist">'+subs.map(function(x){return '<button role="tab" class="'+(SVC.sub===x[0]?'on':'')+'" data-k="'+x[0]+'" onclick="SVC.go(this.dataset.k)">'+T(x[1])+'</button>'}).join('')+'</div>'+LS.view()+'</div>'}})();
+ SVC.subs=function(){var r=s0();if(['admin','gm','om','duty','management','engineer','fo'].indexOf(W.b.me.role)!==-1&&!isLD())r.push(['ls','المرافق المؤجرة']);return r};
+ var g0=SVC.go;SVC.go=function(k){if(k==='ls'){LS.b=null;LS.sel=null;LS.tab='map'}return g0(k)};
+ SVC.view=function(){if(SVC.sub!=='ls')return v0();LS.ctx='svc';var subs=SVC.subs();return '<div class="stack"><div class="subnav" role="tablist">'+subs.map(function(x){return '<button role="tab" class="'+(SVC.sub===x[0]?'on':'')+'" data-k="'+x[0]+'" onclick="SVC.go(this.dataset.k)">'+T(x[1])+'</button>'}).join('')+'</div>'+LS.view()+'</div>'}})();
 
 // ═════════ صفحة المستأجر: صفحات قصيرة بشريط سفلي على الجوال وجانبي على الحاسب ═════════
 var TN={tab:'home',f:null,
@@ -276,10 +279,10 @@ LS.TERMS=['أوقات العمل من 1 ليلاً إلى 7 صباحاً','عز�
 LS.c2=function(){return LS.D().can2||{}};
 LS.sum2=function(l,s){var b=LS.D(),t=b.today,c=LS.c2();
  var P=(b.permits||[]).filter(function(p){return p.lease===l.id});s.pw=c.eng?P.filter(function(p){return p.status==='req'}).length:0;s.hand=c.eng?P.filter(function(p){return p.status==='hand'}).length:0;
- s.dr=LS.ed()?(b.viols||[]).filter(function(v){return v.lease===l.id&&v.status==='draft'}).length:0;
+ s.dr=LS.ed()?(b.viols||[]).filter(function(v){return v.lease===l.id&&v.status==='draft'}).length:0;s.ca=(b.viols||[]).filter(function(v){return v.lease===l.id&&((v.status==='draft'&&LS.ed())||(v.status==='verify'&&LS.caMine&&LS.caMine(v))||(v.status==='open'&&v.due&&v.due<t))}).length;
  s.obl=l.obl.filter(function(o){return o.k!=='cont'&&!o.done&&o.due&&LS.dd(t,o.due)<=30}).length;
  s.unack=(b.reports||[]).filter(function(r){return r.lease===l.id&&!r.ack}).length;return s};
-LS.FLr=function(){var c=LS.c2(),r=[];if(LS.ed())r=LS.FL.concat([['dr','مسودات مخالفات من الجولة'],['obl','التزامات تحين خلال 30 يوماً'],['unack','محاضر لم يقرّ بها']]);if(c.eng)r=r.concat([['pw','تصاريح بانتظار مراجعتك'],['hand','بانتظار معاينتك']]);return r};
+LS.FLr=function(){var c=LS.c2(),r=[];if(LS.ed())r=LS.FL.concat([['dr','مسودات من الجولة'],['obl','التزامات تحين خلال 30 يوماً'],['unack','محاضر لم يقرّ بها']]);if(c.eng)r=r.concat([['pw','تصاريح بانتظار مراجعتك'],['hand','بانتظار معاينتك']]);return r};
 /** الجولات المستحقة هذا الشهر لفئات المستخدم في فنادق فيها محلات مؤجرة */
 LS.roundsDue=function(){var b=LS.D(),c=LS.c2(),m=b.today.slice(0,7),out=[];(c.cats||[]).forEach(function(cat){if(!b.defs.some(function(x){return x.kind==='rnd'&&x.cat===cat&&x.active}))return;
  b.hotels.forEach(function(h){if(!b.leases.some(function(l){return l.hotel===h.id&&LS.live(l,b.today)}))return;if(!(b.rounds||[]).some(function(r){return r.hotel===h.id&&r.cat===cat&&r.month===m}))out.push({cat:cat,hotel:h.id})})});return out};
@@ -348,7 +351,7 @@ LS.roundView=function(){var b=LS.D(),c=LS.c2(),f=LS.rf||(LS.rf={hotel:(LS.h||(b.
  var items=b.defs.filter(function(x){return x.kind==='rnd'&&x.cat===f.cat&&x.active});if(!items.length)return h+'<div class="card muted">'+T('لا بنود معرّفة لهذه الفئة بعد.')+'</div>';
  var shops=[];b.leases.filter(function(l){return l.hotel===f.hotel&&LS.live(l,b.today)}).forEach(function(l){l.units.forEach(function(u){shops.push({r:u.r,l:l})})});if(!shops.length)return h+'<div class="card muted">'+T('لا محلات مؤجرة سارية.')+'</div>';
  h+=shops.map(function(x){var R=f.res[x.r]||{};return '<div class="card stack" style="gap:4px"><b data-nt="1">'+esc(LS.sh(x.r).name)+' <span class="small muted">'+esc(LS.ten(x.l.tenant).name)+'</span></b>'+items.map(function(it){var v=R[it.id]||{};return '<div class="ls-row" style="flex-wrap:wrap"><span style="flex:1;min-width:160px">'+(it.clause?'<span class="small muted">'+esc(it.clause)+' · </span>':'')+'<span data-nt="1">'+esc(it.ar)+'</span></span><div class="seg">'+[['ok','✓'],['bad','✗'],['na','لا ينطبق']].map(function(y){return '<button class="'+(v.s===y[0]?'on':'')+'" data-r="'+x.r+'" data-i="'+it.id+'" data-s="'+y[0]+'" onclick="LS.rset(this.dataset.r,this.dataset.i,{s:this.dataset.s})">'+T(y[1])+'</button>'}).join('')+'</div>'+(v.s==='bad'?'<div style="display:flex;gap:6px;width:100%"><input class="inp" style="flex:1" placeholder="'+T('ملاحظة')+'" value="'+esc(v.n||'')+'" data-r="'+x.r+'" data-i="'+it.id+'" oninput="LS.rf.res[this.dataset.r][this.dataset.i].n=this.value"><button class="btn btn-o sm" data-r="'+x.r+'" data-i="'+it.id+'" onclick="var r=this.dataset.r,i=this.dataset.i;pickPhotos(function(a){LS.rf.res[r][i].ph=a[0];render()},1)">'+(v.ph?'✓ ':'')+T('صورة')+'</button></div>':'')+'</div>'}).join('')+'</div>'}).join('');
- return h+'<button class="btn btn-p" onclick="LS.run(\'round\',{hotel:LS.rf.hotel,cat:LS.rf.cat,res:LS.rf.res}).then(function(r){toast(F(\'سُجّلت الجولة · {0} مسودة مخالفة لأخصائي العقود\',r.bad||0));LS.rf=null;LS.tab=\'list\';render()})">'+T('حفظ الجولة')+'</button>'};
+ return h+'<button class="btn btn-p" onclick="LS.run(\'round\',{hotel:LS.rf.hotel,cat:LS.rf.cat,res:LS.rf.res}).then(function(r){toast(F(\'سُجّلت الجولة · {0} مسودة إجراء تصحيحي لأخصائي العقود\',r.bad||0));LS.rf=null;LS.tab=\'list\';render()})">'+T('حفظ الجولة')+'</button>'};
 LS.newRep=function(id){var b=LS.D(),R=(b.reports||[]).filter(function(r){return r.lease===id});LS.rf2={l:id,kind:R.some(function(r){return r.kind==='in'})?'out':'in',items:b.defs.filter(function(x){return x.kind==='hov'&&x.active}).map(function(x){return {d:x.id,n:x.ar,s:''}})};if(!LS.rf2.items.length)LS.rf2.items.push({n:'',s:''});render()};
 LS.rset=function(r,i,v){var f=LS.rf;f.res[r]=f.res[r]||{};f.res[r][i]=Object.assign(f.res[r][i]||{},v);render()};
 
@@ -358,7 +361,7 @@ LS.rset=function(r,i,v){var f=LS.rf;f.res[r]=f.res[r]||{};f.res[r][i]=Object.ass
  var h='<div class="card stack"><h3 style="margin:0">'+T('دليل المؤجر')+'</h3>'+(cur?'<div class="ls-row"><span><a href="https://drive.google.com/file/d/'+esc(cur.file)+'/view" target="_blank" rel="noopener">'+F('الإصدار {0}',cur.v)+'</a> <span class="small muted">· '+dmy(cur.at)+(cur.note?' · <span data-nt="1">'+esc(cur.note)+'</span>':'')+'</span></span><span class="small">'+(not.length?F('لم يقرّوا بالإصدار الحالي ({0})',not.length)+': <span data-nt="1">'+not.map(function(t){return esc(t.name)}).join('، ')+'</span>':T('أقرّ الجميع'))+'</span></div>':'<p class="muted" style="margin:0">'+T('لا دليل مرفوع بعد.')+'</p>');
  h+=(LS.gf?'<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-o sm" onclick="LS.pick(function(x){LS.gf.file=x;render()})">'+(LS.gf.file?'✓ ':'')+T('إرفاق ملف')+'</button>'+(cur?'<input class="inp" style="flex:1" placeholder="'+T('ما الذي تغيّر في هذا الإصدار؟')+'" oninput="LS.gf.note=this.value">':'')+'<button class="btn btn-p sm" onclick="LS.run(\'guide\',{file:LS.gf.file,note:LS.gf.note||\'\'},\'حُفظ.\').then(function(){LS.gf=null;render()})">'+T('حفظ')+'</button></div>':'<button class="btn btn-o sm" style="align-self:flex-start" onclick="LS.gf={};render()">'+T(cur?'رفع إصدار جديد':'رفع الدليل')+'</button>')+'</div>';
  var sec=function(kind,title,extra){var L=b.defs.filter(function(x){return x.kind===kind});return '<div class="card stack"><h3 style="margin:0">'+T(title)+'</h3>'+L.map(function(x){return e.id===x.id?LS.defForm2(kind,x):'<div class="ls-row"><span>'+(x.clause?'<span class="small muted">'+esc(x.clause)+' · </span>':'')+'<b data-nt="1">'+esc(x.ar)+'</b>'+(x.cat?' <span class="pill st-assigned">'+T(LS.CAT[x.cat])+'</span>':'')+(x.active?'':' <span class="pill st-late">'+T('موقوف')+'</span>')+'</span><button class="btn btn-o sm" onclick="LS.de={id:\''+x.id+'\'};render()">'+T('تعديل')+'</button></div>'}).join('')+(e.id===kind?LS.defForm2(kind,{}):'<button class="btn btn-o sm" style="align-self:flex-start" onclick="LS.de={id:\''+kind+'\'};render()">'+T('إضافة')+'</button>')+'</div>'};
- return h+dv()+sec('hov','بنود محضر الاستلام والتسليم')+sec('vio','أنواع المخالفات')+sec('rnd','بنود الجولة الدورية')};
+ return h+dv()+sec('hov','بنود محضر الاستلام والتسليم')+sec('vio','أنواع الإجراءات التصحيحية')+sec('rnd','بنود الجولة الدورية')};
  LS.defForm2=function(kind,x){var f=LS.de;if(!f.init){f.init=1;f.ar=x.ar||'';f.en=x.en||'';f.cat=x.cat||'or';f.clause=x.clause||'';f.active=x.active!==false}
   var h='<div class="stack" style="background:var(--mist);border-radius:12px;padding:10px;gap:8px"><div class="grid gauto"><div><label class="lbl">'+T('الاسم')+'</label><input class="inp" value="'+esc(f.ar)+'" oninput="LS.de.ar=this.value"></div><div><label class="lbl">English</label><input class="inp" dir="ltr" value="'+esc(f.en)+'" oninput="LS.de.en=this.value"></div>'+(kind!=='hov'?'<div><label class="lbl">'+T('رقم الفقرة في الدليل')+'</label><input class="inp" value="'+esc(f.clause)+'" oninput="LS.de.clause=this.value"></div>':'')+'</div>';
   if(kind==='rnd')h+='<div><span class="lbl">'+T('الفئة')+'</span><div class="seg">'+['ct','tc','or'].map(function(k){return '<button class="'+(f.cat===k?'on':'')+'" onclick="LS.de.cat=\''+k+'\';render()">'+T(LS.CAT[k])+'</button>'}).join('')+'</div></div>';
@@ -412,4 +415,181 @@ TN.pStep=function(){var f=TN.f,l=TN.L().filter(function(x){return x.id===f.lease
  if(f.st===1){if(l.units.length>1&&!f.room)return toast(T('اختر المحل'),'err');if(!f.title.trim()||!f.start||!f.end||!f.exName.trim())return toast(T('أكمل العمل والمدة واسم المنفذ.'),'err')}
  if(f.st===2&&!f.acts.some(function(a){return a.n.trim()}))return toast(T('أضف نشاطاً واحداً على الأقل.'),'err');f.st++;render()};
 (function(){var D={"أكمل العمل والمدة واسم المنفذ.":"Complete the work, dates and executor name.","أضف نشاطاً واحداً على الأقل.":"Add at least one activity.","تصريح عمل":"Work permit","العمل":"Work","مهندس الصيانة":"Maintenance engineer","وتسري أحكام دليل المؤجر الخاصة بالأعمال.":"The landlord guide’s works provisions apply.","مخالفة":"Violation","شهر":"months","الاسم":"Name","الأساس":"Basics","الأنشطة":"Activities"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
+</script>
+<script>
+// ═════════ المرافق المؤجرة (3) — قرار صاحب المشروع 16 ديسمبر: خريطة المرافق في «خدمات المرافق» والعمليات هناك، والإجراءات التصحيحية بدل المخالفات ═════════
+LS.CAS={draft:['st-review','مسودة من الجولة'],open:['st-assigned','مفتوح'],late:['st-late','تجاوز المهلة'],verify:['st-review','بانتظار التحقق'],closed:['st-closed','مغلق']};
+LS.caSt=function(v,t){return v.status==='open'&&v.due&&v.due<t?'late':v.status};
+LS.me=function(){var b=LS.D();return (b.me||{}).id||''};
+LS.caMine=function(v){var b=LS.D(),r=(b.me||{}).role;return v.byId===LS.me()||r==='admin'||r==='cs'};
+LS.caEscOk=function(v){var r=(LS.D().me||{}).role;return LS.caMine(v)||r==='gm'};
+/** حالة المرفق على الخريطة بالأهم: إجراء تجاوز مهلته أو رخصة منتهية · إجراء مفتوح أو تصريح جارٍ · ينتهي عقده أو رخصته قريباً · ساري · شاغر */
+LS.tile=function(s){var b=LS.D(),t=b.today,l=b.leases.filter(function(x){return LS.live(x,t)&&x.units.some(function(u){return u.r===s.id})})[0];
+ if(!l)return {k:'free',w:T('شاغر')};
+ var V=(b.viols||[]).filter(function(v){return v.lease===l.id&&(v.room===s.id||!v.room)&&(v.status==='open'||v.status==='verify')}),late=V.filter(function(v){return LS.caSt(v,t)==='late'});
+ var q=LS.req(l).filter(function(x){return x.room===s.id||x.room===''}),lic=q.filter(function(x){return x.st==='exp'||x.st==='miss'}),soon=q.filter(function(x){return x.st==='soon'});
+ var P=(b.permits||[]).filter(function(p){return p.lease===l.id&&p.room===s.id&&['req','mod','ok','work','hand'].indexOf(p.status)!==-1}),de=LS.dd(t,l.end);
+ var o={l:l,V:V,P:P,lic:lic,soon:soon};
+ if(late.length)return Object.assign(o,{k:'bad',w:T('تجاوز المهلة')});if(lic.length)return Object.assign(o,{k:'bad',w:T(lic[0].st==='exp'?'رخصة منتهية':'رخصة ناقصة')});
+ if(V.length)return Object.assign(o,{k:'act',w:F('{0} إجراء مفتوح',V.length)});if(P.length)return Object.assign(o,{k:'act',w:T('تصريح جارٍ')});
+ if(de<=30)return Object.assign(o,{k:'soon',w:F('ينتهي بعد {0} ي',de)});if(soon.length)return Object.assign(o,{k:'soon',w:T('رخصة تنتهي قريباً')});
+ return Object.assign(o,{k:'ok',w:T('ساري')})};
+LS.TK={bad:['inf','يحتاج تدخلاً'],act:['ready','قيد المتابعة'],soon:['due','ينتهي قريباً'],ok:['ok','سليم'],free:['none','شاغر']};
+
+// ───── صفحة «المرافق المؤجرة» في خدمات المرافق ─────
+LS.svcPage=function(){var b=LS.D(),c=LS.c2(),t=b.today,tab=['ca','round'].indexOf(LS.tab)!==-1?LS.tab:'map';
+ var VV=(b.viols||[]).filter(function(v){var l=LS.lease(v.lease);return l&&(!LS.h||l.hotel===LS.h)&&v.status!=='void'});
+ var h='<div class="stack">';
+ if(b.hotels.length>1)h+='<div class="seg">'+[['','كل الفنادق']].concat(b.hotels.map(function(x){return [x.id,x.name]})).map(function(x){return '<button class="'+(LS.h===x[0]?'on':'')+'" data-h="'+x[0]+'" onclick="LS.h=this.dataset.h;render()">'+esc(T(x[1]))+'</button>'}).join('')+'</div>';
+ // عليك الآن: لكل دور ما يخصه
+ var now=[],P=(b.permits||[]).filter(function(p){var l=LS.lease(p.lease);return l&&(!LS.h||l.hotel===LS.h)});
+ if(c.eng){var pr=P.filter(function(p){return p.status==='req'}).length,ph=P.filter(function(p){return p.status==='hand'}).length;if(pr)now.push(['mf:pw','تصاريح بانتظار مراجعتك',pr]);if(ph)now.push(['mf:hand','بانتظار معاينتك',ph])}
+ var ver=VV.filter(function(v){return v.status==='verify'&&LS.caMine(v)}).length,dr=LS.ed()?VV.filter(function(v){return v.status==='draft'}).length:0,lt=VV.filter(function(v){return LS.caSt(v,t)==='late'}).length;
+ if(ver)now.push(['cf:verify','إجراءات بانتظار تحققك',ver]);if(dr)now.push(['cf:draft','مسودات من الجولة',dr]);if(lt)now.push(['cf:late','تجاوزت المهلة',lt]);
+ var esc7=VV.filter(function(v){return v.status!=='closed'&&v.elog.some(function(e){return e.act==='esc'&&e.at>Date.now()-7*864e5})&&!(v.byId===LS.me())}).length;if(esc7&&(LS.ed()||(b.me||{}).role==='gm'))now.push(['cf:esc','صُعّدت خلال 7 أيام',esc7]);
+ var rd=LS.roundsDue().filter(function(x){return !LS.h||x.hotel===LS.h});
+ if(now.length||rd.length)h+='<div class="card stack"><h3 style="margin:0">'+T('عليك الآن')+'</h3>'+(now.length?'<div class="ls-k">'+now.map(function(x){return '<button data-k="'+x[0]+'" onclick="LS.nowGo(this.dataset.k)"><span class="small muted">'+T(x[1])+'</span><b class="'+(x[0]==='cf:late'?'r':'')+'">'+x[2]+'</b></button>'}).join('')+'</div>':'')+(rd.length?'<div style="display:flex;gap:6px;flex-wrap:wrap">'+rd.map(function(x){return '<button class="chip" data-h="'+x.hotel+'" data-c="'+x.cat+'" onclick="LS.tab=\'round\';LS.rf={hotel:this.dataset.h,cat:this.dataset.c,res:{}};render()">'+F('جولة مستحقة: {0}',T(LS.CAT[x.cat])+(b.hotels.length>1?' · '+esc(LS.hn(x.hotel)):''))+'</button>'}).join('')+'</div>':'')+'</div>';
+ var TB=[['map','الخريطة'],['ca','الإجراءات التصحيحية',VV.filter(function(v){return v.status==='open'||v.status==='verify'}).length]];if((c.cats||[]).length)TB.push(['round','الجولة الدورية']);
+ h+='<div class="ls-tabs" role="tablist">'+TB.map(function(x){return '<button role="tab" class="'+(tab===x[0]?'on':'')+'" onclick="LS.tab=\''+x[0]+'\';render()">'+T(x[1])+(x[2]?' <span class="pill st-assigned" style="padding:1px 7px">'+x[2]+'</span>':'')+'</button>'}).join('')+'</div>';
+ h+=tab==='round'?LS.roundView():tab==='ca'?LS.caList(VV):LS.map();
+ return h+'</div>'};
+LS.nowGo=function(k){var p=k.split(':');if(p[0]==='mf'){LS.tab='map';LS.mf=p[1]}else{LS.tab='ca';LS.cf=p[1]}render()};
+
+// ───── الخريطة ─────
+LS.map=function(){var b=LS.D(),shops=b.shops.filter(function(s){return !LS.h||s.hotel===LS.h});
+ if(!shops.length)return '<div class="card muted">'+T('لا مرافق قابلة للتأجير. تُعلَّم في الإعدادات الأساسية ← الفنادق ← الأدوار والمرافق بـ«🔑 للتأجير».')+'</div>';
+ var st={};shops.forEach(function(s){st[s.id]=LS.tile(s)});
+ var types=shops.map(function(s){return s.ftype||''}).filter(function(x,i,a){return x&&a.indexOf(x)===i});
+ var pw=function(s,k){var x=st[s.id];return x.P&&x.P.some(function(p){return p.status===(k==='pw'?'req':'hand')})};
+ var keep=function(s){if(LS.mt&&s.ftype!==LS.mt)return false;if(LS.mf==='pw'||LS.mf==='hand')return pw(s,LS.mf);return !LS.mf||st[s.id].k===LS.mf};
+ var cnt={};Object.keys(LS.TK).forEach(function(k){cnt[k]=0});shops.forEach(function(s){if(!LS.mt||s.ftype===LS.mt)cnt[st[s.id].k]++});
+ var h='<div class="zfs">'+[['','الكل',shops.filter(function(s){return !LS.mt||s.ftype===LS.mt}).length]].concat(Object.keys(LS.TK).map(function(k){return [k,LS.TK[k][1],cnt[k]]})).map(function(x){return '<button class="zf'+(LS.mf===x[0]||(!LS.mf&&!x[0])?' on':'')+(x[0]&&!x[2]?' zero':'')+'" data-k="'+x[0]+'" onclick="LS.mf=this.dataset.k;render()">'+(x[0]?'<i class="zc '+LS.TK[x[0]][0]+'" style="min-width:0;min-height:0;padding:0"></i>':'')+T(x[1])+' <b>'+x[2]+'</b></button>'}).join('');
+ if(LS.mf==='pw'||LS.mf==='hand')h+='<button class="zf on" onclick="LS.mf=\'\';render()">'+T(LS.mf==='pw'?'تصاريح بانتظار مراجعتك':'بانتظار معاينتك')+' ×</button>';
+ h+='</div>';
+ if(types.length>1)h+='<div class="seg" style="margin-top:6px">'+[['','كل الأنواع']].concat(types.map(function(x){return [x,x]})).map(function(x){return '<button class="'+((LS.mt||'')===x[0]?'on':'')+'" data-t="'+esc(x[0])+'" onclick="LS.mt=this.dataset.t;render()">'+esc(T(x[1]))+'</button>'}).join('')+'</div>';
+ var vis=shops.filter(keep);if(!vis.length)return h+'<div class="card muted">'+T('لا مرافق بهذه التصفية.')+'</div>';
+ // التجميع: الفندق (إن تعدد ولم يُختر) ← البرج ← الدور
+ var groups=[],gk={};vis.forEach(function(s){var k=(LS.h||b.hotels.length<2?'':s.hotel)+'|'+(s.tw||'')+'|'+s.fl;if(!gk[k]){gk[k]={h:s.hotel,tw:s.tw,name:s.floor||s.fname,sort:s.sort,list:[]};groups.push(gk[k])}gk[k].list.push(s)});
+ groups.sort(function(a,c){return (a.h<c.h?-1:a.h>c.h?1:0)||((a.tw||'~')<(c.tw||'~')?-1:(a.tw||'~')>(c.tw||'~')?1:0)||a.sort-c.sort});
+ h+='<div class="zmap fit" style="margin-top:8px">';var lastH=null;
+ groups.forEach(function(g){var hk=[g.h&&!LS.h&&b.hotels.length>1?LS.hn(g.h):'',g.tw?F('برج {0}',g.tw):''].filter(Boolean).join(' · ');if(hk&&hk!==lastH){h+='<div class="ztw-h"><b data-nt="1">'+esc(hk)+'</b></div>';lastH=hk}
+  h+='<div class="zfl"><h4 data-nt="1">'+esc(g.name||'—')+' <span class="small muted">'+g.list.length+'</span></h4><div class="zgrid">'+g.list.map(function(s){var x=st[s.id];return '<button class="zc '+LS.TK[x.k][0]+'" style="min-width:112px" data-s="'+s.id+'" onclick="LS.sm=this.dataset.s;render()"><span data-nt="1">'+esc(s.name)+'</span>'+(x.l?'<i class="zsub" data-nt="1">'+esc(LS.ten(x.l.tenant).name)+'</i>':'')+'<i class="zsub">'+esc(x.w)+'</i></button>'}).join('')+'</div></div>'});
+ return h+'</div>'};
+
+// ───── نافذة المرفق: حالته والعمليات ─────
+LS.shopModal=function(){var b=LS.D(),c=LS.c2(),t=b.today,s=LS.sh(LS.sm),x=LS.tile(s),close='<button class="btn btn-o sm" onclick="LS.sm=null;render()">'+T('إغلاق')+'</button>';
+ var h='<div class="modal"><div role="dialog" aria-modal="true" style="max-width:560px"><div class="row"><div><h2 style="font-size:18px;margin:0" data-nt="1">'+esc(s.name)+'</h2><span class="small muted" data-nt="1">'+[s.ftype,s.floor,s.area?s.area+' '+T('م²'):''].filter(Boolean).map(esc).join(' · ')+'</span></div>'+close+'</div>';
+ if(!x.l)return h+'<div class="card muted">'+T('متاح للتأجير')+'</div></div></div>';
+ var l=x.l,u=l.units.filter(function(z){return z.r===s.id})[0]||{};
+ h+='<div class="card stack" style="gap:4px"><b data-nt="1">'+esc(LS.ten(l.tenant).name)+'</b><span class="small" data-nt="1">'+esc(LS.def(u.a).ar)+'</span><span class="small muted">'+LS.fd(l.start)+' ← '+LS.fd(l.end)+' · '+F('باقٍ {0} يوماً',Math.max(0,LS.dd(t,l.end)))+'</span></div>';
+ var rows=[];
+ x.lic.concat(x.soon).forEach(function(q){rows.push('<div class="ls-row"><span data-nt="1">'+esc(q.name)+'</span>'+LS.licPill(q)+'</div>')});
+ x.V.forEach(function(v){var k=LS.caSt(v,t);rows.push('<div class="ls-row"><span><span data-nt="1">'+esc(v.type||v.note.slice(0,40))+'</span> <span class="small muted">'+F('المهلة {0}',LS.fd(v.due))+'</span></span><span class="pill '+LS.CAS[k][0]+'">'+T(LS.CAS[k][1])+'</span></div>')});
+ x.P.forEach(function(p){rows.push('<div class="ls-row"><span data-nt="1">'+esc(p.title)+'</span>'+LS.pPill(p,t)+'</div>')});
+ if(rows.length)h+='<div class="card stack" style="gap:0">'+rows.join('')+'</div>';
+ var A=[];if(c.viol)A.push('<button class="btn btn-p sm" onclick="LS.caNew(\''+l.id+'\',\''+s.id+'\')">'+T('+ إجراء تصحيحي')+'</button>');
+ if(x.P.length)A.push('<button class="btn btn-o sm" onclick="LS.go2(\''+l.id+'\',\'w\')">'+T('تصاريح العمل')+'</button>');
+ if(x.V.length)A.push('<button class="btn btn-o sm" onclick="LS.go2(\''+l.id+'\',\'v\')">'+T('الإجراءات التصحيحية')+'</button>');
+ A.push('<button class="btn btn-o sm" onclick="LS.chan=\'tn\';LS.go2(\''+l.id+'\',\'m\')">'+T('مراسلة المستأجر')+'</button>');
+ A.push('<button class="btn btn-o sm" onclick="LS.chan=\'in\';LS.go2(\''+l.id+'\',\'m\')">'+T('ملاحظة داخلية')+'</button>');
+ A.push('<button class="btn btn-o sm" onclick="LS.go2(\''+l.id+'\',\'r\')">'+T('المحاضر')+'</button>');
+ A.push('<button class="btn btn-o sm" onclick="LS.go2(\''+l.id+'\',\'c\')">'+T('تفاصيل العقد')+'</button>');
+ return h+'<div style="display:flex;gap:6px;flex-wrap:wrap">'+A.join('')+'</div></div></div>'};
+LS.go2=function(id,dt){LS.sm=null;LS.open(id);LS.dt=dt;LS.mf2=null;render()};
+
+// ───── الإجراء التصحيحي: النموذج ─────
+LS.caNew=function(lease,room){var d=new Date(Date.now()+7*864e5+3*36e5).toISOString().slice(0,10);LS.sm=null;LS.caf={lease:lease||'',room:room||'',type:'',clause:'',note:'',impact:'',fix:'',due:d,major:false,photos:[]};render()};
+LS.caForm=function(){var b=LS.D(),f=LS.caf,t=b.today,close='<button class="btn btn-o sm" onclick="LS.caf=null;render()">'+T('إغلاق')+'</button>';
+ var opts=[];b.leases.filter(function(l){return LS.live(l,t)&&(!LS.h||l.hotel===LS.h)}).forEach(function(l){l.units.forEach(function(u){opts.push({l:l.id,r:u.r,n:LS.sh(u.r).name+' · '+LS.ten(l.tenant).name})})});
+ var types=b.defs.filter(function(x){return x.kind==='vio'&&x.active});
+ var h='<div class="modal"><div role="dialog" aria-modal="true" style="max-width:560px"><div class="row"><h2 style="font-size:18px">'+T('إجراء تصحيحي')+'</h2>'+close+'</div>';
+ h+='<div><label class="lbl">'+T('المرفق')+'</label><select class="inp" onchange="var p=this.value.split(\'|\');LS.caf.lease=p[0];LS.caf.room=p[1]"><option value="">'+T('اختر المرفق')+'</option>'+opts.map(function(o){return '<option value="'+o.l+'|'+o.r+'"'+(f.lease===o.l&&f.room===o.r?' selected':'')+'>'+esc(o.n)+'</option>'}).join('')+'</select></div>';
+ h+='<div class="grid gauto"><div><label class="lbl">'+T('النوع')+'</label><select class="inp" onchange="var o=this.options[this.selectedIndex];LS.caf.type=this.value;if(o.dataset.c){LS.caf.clause=o.dataset.c;var e=document.getElementById(\'caCl\');if(e)e.value=o.dataset.c}"><option value="">—</option>'+types.map(function(x){return '<option value="'+esc(x.ar)+'" data-c="'+esc(x.clause)+'"'+(f.type===x.ar?' selected':'')+'>'+esc(x.ar)+'</option>'}).join('')+'</select></div><div><label class="lbl">'+T('رقم الفقرة في الدليل')+'</label><input id="caCl" class="inp" value="'+esc(f.clause)+'" oninput="LS.caf.clause=this.value"></div></div>';
+ [['note','الملاحظة','ما الذي رُصد'],['impact','الأثر','على النزلاء أو السلامة أو المظهر أو المبنى'],['fix','التصحيح المطلوب','ما المطلوب من المستأجر']].forEach(function(x){h+='<div><label class="lbl">'+T(x[1])+'</label><textarea class="inp" rows="2" placeholder="'+T(x[2])+'" oninput="LS.caf.'+x[0]+'=this.value">'+esc(f[x[0]])+'</textarea></div>'});
+ h+='<div class="grid gauto"><div><label class="lbl">'+T('المهلة')+'</label><input class="inp" type="date" min="'+t+'" value="'+esc(f.due)+'" oninput="LS.caf.due=this.value"></div><label style="display:flex;gap:8px;align-items:center;align-self:end;min-height:44px"><input type="checkbox"'+(f.major?' checked':'')+' onchange="LS.caf.major=this.checked"> <span><b>'+T('جوهري')+'</b><br><span class="small muted">'+T('لا يُغلق إلا بتحققك بعد تأكيد المستأجر')+'</span></span></label></div>';
+ h+='<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-o" onclick="pickPhotos(function(a){LS.caf.photos=(LS.caf.photos||[]).concat(a).slice(0,3);render()})">'+(f.photos.length?'✓ '+f.photos.length+' ':'')+T('صورة')+'</button><button class="btn btn-p w" onclick="LS.caSave()">'+T('إرسال للمستأجر')+'</button></div>';
+ return h+'</div></div>'};
+LS.caSave=function(){var f=LS.caf;if(!f.lease)return toast(T('اختر المرفق'),'err');if(!f.note.trim()||!f.impact.trim()||!f.fix.trim())return toast(T('اكتب الملاحظة والأثر والتصحيح المطلوب.'),'err');
+ LS.run('viol',{lease:f.lease,room:f.room,type:f.type,clause:f.clause,note:f.note,impact:f.impact,fix:f.fix,due:f.due,major:f.major,photos:f.photos},'أُرسل للمستأجر.').then(function(){LS.caf=null;render()})};
+
+// ───── الإجراء التصحيحي: البطاقة ─────
+LS.caCard=function(v){var b=LS.D(),t=b.today,k=LS.caSt(v,t),l=LS.lease(v.lease)||{units:[]},x=LS.cx&&LS.cx.id===v.id?LS.cx:null,ex=LS.ce===v.id;
+ var where=(v.room?LS.sh(v.room).name:'')+(LS.sel?'':' · '+LS.ten(l.tenant).name);
+ var h='<div class="card stack" style="gap:5px'+(k==='late'?';border-color:var(--red)':v.status==='draft'||v.status==='verify'?';border-color:var(--gold)':'')+'"><div class="row" style="flex-wrap:wrap;gap:6px"><span><b data-nt="1">'+esc(v.type||T('إجراء تصحيحي'))+'</b> <span class="small muted" data-nt="1">'+esc(where.replace(/^ · /,''))+'</span></span><span style="display:flex;gap:4px;flex-wrap:wrap">'+(v.level?'<span class="pill st-late">'+T(LS.LVL[v.level])+'</span>':'')+(v.major?'<span class="pill st-review">'+T('جوهري')+'</span>':'')+'<span class="pill '+LS.CAS[k][0]+'">'+T(LS.CAS[k][1])+'</span></span></div>';
+ var kv=function(a,c){return c?'<span class="small"><b>'+T(a)+':</b> <span data-nt="1">'+esc(c)+'</span></span>':''};
+ h+=kv('الملاحظة',v.note)+kv('الأثر',v.impact)+kv('التصحيح المطلوب',v.fix);
+ h+='<span class="small muted">'+(v.due&&v.status!=='closed'?F('المهلة {0}',LS.fd(v.due))+' · ':'')+(v.clause?F('الفقرة {0}',esc(v.clause))+' · ':'')+'<span data-nt="1">'+esc(v.by)+'</span> · '+esc(roleT(v.role))+' · '+dmy(v.at)+'</span>';
+ if(v.photos.length)h+='<div style="display:flex;gap:6px">'+v.photos.map(thumb).join('')+'</div>';
+ if(v.fixAt)h+='<div class="stack" style="gap:4px;background:var(--mist);border-radius:10px;padding:8px"><span class="small"><b>'+F('أكّد المستأجر التصحيح {0}',dmy(v.fixAt))+'</b>'+(v.fixNote?': <span data-nt="1">'+esc(v.fixNote)+'</span>':'')+'</span>'+(v.fixPh?'<div>'+thumb(v.fixPh)+'</div>':'')+'</div>';
+ if(v.status!=='draft'&&v.level&&!v.seen)h+='<span class="small" style="color:var(--goldDD)">'+T('لم يطّلع المستأجر على التصعيد بعد')+'</span>';
+ // الإجراءات
+ var act=[];
+ if(v.status==='draft'&&LS.ed())act.push(['send','إرسال للمستأجر','p'],['drop','لا تُرسل','o']);
+ if(v.status==='verify'&&LS.caMine(v))act.push(['ok','فعّال: إغلاق','p'],['no','غير فعّال','o']);
+ if(v.status==='closed'&&v.fixAt&&!v.verAt&&Date.now()-v.fixAt<7*864e5&&LS.caMine(v))act.push(['reopen','إعادة فتح','o']);
+ if((v.status==='open'||v.status==='verify')&&LS.caEscOk(v)&&v.level!=='w2')act.push(['esc','تصعيد','o']);
+ if(act.length&&!x)h+='<div style="display:flex;gap:6px;flex-wrap:wrap">'+act.map(function(a){return '<button class="btn btn-'+a[2]+' sm" data-v="'+v.id+'" data-k="'+a[0]+'" onclick="LS.caAct(this.dataset.v,this.dataset.k)">'+T(a[1])+'</button>'}).join('')+'</div>';
+ if(x)h+=LS.caInline(v,x);
+ if(v.elog.length>1)h+='<button class="small" style="background:none;border:0;color:var(--muted);padding:0;align-self:flex-start;text-decoration:underline" onclick="LS.ce=LS.ce===\''+v.id+'\'?null:\''+v.id+'\';render()">'+F('السجل ({0})',v.elog.length)+'</button>'+(ex?'<div class="stack" style="gap:2px">'+v.elog.slice().reverse().map(function(e){return '<span class="small muted"><span data-nt="1">'+esc(e.by)+'</span> · '+T(LS.ELOG[e.act]||e.act)+(e.lv?' · '+T(LS.LVL[e.lv]):'')+(e.note?': <span data-nt="1">'+esc(e.note)+'</span>':'')+' · '+dmy(e.at)+'</span>'}).join('')+'</div>':'');
+ return h+'</div>'};
+LS.ELOG={open:'أُرسل',fix:'أكّد المستأجر التصحيح',ok:'تحقق: فعّال',no:'تحقق: غير فعّال',reopen:'أُعيد فتحه',esc:'تصعيد'};
+LS.caAct=function(id,k){var d=new Date(Date.now()+7*864e5+3*36e5).toISOString().slice(0,10);
+ if(k==='ok')return LS.run('caVerify',{id:id,ok:true},'أُغلق.');
+ if(k==='drop')return LS.run('violSend',{id:id,drop:true},'حُفظ.');
+ var v=(LS.D().viols||[]).filter(function(x){return x.id===id})[0];LS.cx={id:id,k:k,note:'',impact:v.impact||'',fix:v.fix||'',due:k==='esc'?'':d,major:!!v.major,level:''};render()};
+LS.caInline=function(v,x){var t=LS.D().today,h='<div class="stack" style="gap:6px;background:var(--mist);border-radius:12px;padding:10px">';
+ if(x.k==='send'){h+='<textarea class="inp" rows="2" placeholder="'+T('الأثر')+'" oninput="LS.cx.impact=this.value">'+esc(x.impact)+'</textarea><textarea class="inp" rows="2" placeholder="'+T('التصحيح المطلوب')+'" oninput="LS.cx.fix=this.value">'+esc(x.fix)+'</textarea>'}
+ if(x.k==='esc'){var order=['warn','w1','w2'],from=order.indexOf(v.level)+1;h+='<div class="seg">'+order.slice(from).map(function(k){return '<button class="'+(x.level===k?'on':'')+'" onclick="LS.cx.level=\''+k+'\';render()">'+T(LS.LVL[k])+'</button>'}).join('')+'</div>'}
+ h+='<input class="inp" placeholder="'+T(x.k==='no'?'ما الذي لم يُصحَّح؟':x.k==='reopen'?'سبب إعادة الفتح':'ملاحظة (اختياري)')+'" value="'+esc(x.note)+'" oninput="LS.cx.note=this.value">';
+ h+='<div class="grid gauto"><div><label class="lbl">'+T(x.k==='esc'?'مهلة جديدة (اختياري)':'المهلة')+'</label><input class="inp" type="date" min="'+t+'" value="'+esc(x.due)+'" oninput="LS.cx.due=this.value"></div>'+(x.k==='send'?'<label style="display:flex;gap:8px;align-items:center;align-self:end;min-height:44px"><input type="checkbox"'+(x.major?' checked':'')+' onchange="LS.cx.major=this.checked"> '+T('جوهري')+'</label>':'')+'</div>';
+ return h+'<div style="display:flex;gap:6px"><button class="btn btn-p sm" onclick="LS.caDo()">'+T('حفظ')+'</button><button class="btn btn-o sm" onclick="LS.cx=null;render()">'+T('إلغاء')+'</button></div></div>'};
+LS.caDo=function(){var x=LS.cx,a={send:'violSend',no:'caVerify',reopen:'caReopen',esc:'caEsc'}[x.k],d={id:x.id,note:x.note,due:x.due};
+ if(x.k==='send'){d.impact=x.impact;d.fix=x.fix;d.major=x.major}if(x.k==='no')d.ok=false;if(x.k==='esc'){if(!x.level)return toast(T('اختر الدرجة'),'err');d.level=x.level}
+ LS.run(a,d,'حُفظ.').then(function(){LS.cx=null;render()})};
+/** القائمة: في تبويب العقد، وفي «المرافق المؤجرة» لكل المرافق */
+LS.caList=function(VV){var b=LS.D(),t=b.today,c=LS.c2();
+ var F2=[['','المفتوحة',function(v){return v.status==='open'||v.status==='verify'}],['late','تجاوزت المهلة',function(v){return LS.caSt(v,t)==='late'}],['verify','بانتظار التحقق',function(v){return v.status==='verify'}],['esc','المُصعّدة',function(v){return !!v.level&&v.status!=='closed'}]];
+ if(LS.ed())F2.push(['draft','مسودات من الجولة',function(v){return v.status==='draft'}]);F2.push(['closed','المغلقة',function(v){return v.status==='closed'}]);
+ var cur=F2.filter(function(x){return x[0]===(LS.cf||'')})[0]||F2[0];
+ var h='<div class="row" style="flex-wrap:wrap;gap:8px"><div class="zfs">'+F2.map(function(x){var n=VV.filter(x[2]).length;return '<button class="zf'+(cur===x?' on':'')+(n?'':' zero')+'" data-k="'+x[0]+'" onclick="LS.cf=this.dataset.k;render()">'+T(x[1])+' <b>'+n+'</b></button>'}).join('')+'</div>'+(c.viol?'<button class="btn btn-p sm" onclick="LS.caNew(\''+(LS.sel||'')+'\',\'\')">'+T('+ إجراء تصحيحي')+'</button>':'')+'</div>';
+ var L=VV.filter(cur[2]).filter(function(v){return v.status!=='draft'||LS.ed()}).sort(function(a,c2){var r=function(v){var k=LS.caSt(v,t);return {late:0,verify:1,draft:2,open:3,closed:4}[k]};return r(a)-r(c2)||(a.due<c2.due?-1:1)});
+ return h+(L.length?L.map(LS.caCard).join(''):'<div class="card muted">'+T('لا إجراءات.')+'</div>')};
+LS.dV=function(l){var V=(LS.D().viols||[]).filter(function(v){return v.lease===l.id&&v.status!=='void'});return LS.caList(V)};
+
+// الصفحة والنوافذ حسب السياق: «خدمات المرافق» (الخريطة والعمليات) أو «الإدارة» (العقود)
+(function(){var p0=LS.page,v0=LS.view;
+ LS.page=function(){if(LS.ctx!=='svc')return p0();if(LS.sel&&LS.lease(LS.sel))return LS.detail(LS.lease(LS.sel));return LS.svcPage()};
+ LS.view=function(){var h=v0();if(!LS.D())return h;if(LS.caf)h+=LS.caForm();else if(LS.sm)h+=LS.shopModal();return h};
+ var d0=LS.detail;LS.detail=function(l){var h=d0(l);if(LS.ctx==='svc')h=h.replace(T('رجوع للقائمة'),T('رجوع للخريطة'));return h};
+ LS.ACT.ca='إجراء تصحيحي';LS.ACT.caEsc='تصعيد إجراء تصحيحي';
+})();
+
+// ═════════ المستأجر: الإجراءات التصحيحية ═════════
+TN.caOpen=function(){return (TN.b().viols||[]).filter(function(v){return v.status==='open'||v.status==='sent'})};
+TN.vN=function(){return (TN.b().viols||[]).filter(function(v){return (v.level&&!v.seen&&v.status!=='closed')||v.status==='open'||v.status==='sent'}).length};
+TN.caCard=function(v){var t=TN.b().today,k=LS.caSt(v,t),open=v.status==='open'||v.status==='sent';
+ var h='<div class="ls-msg'+(open?' new':'')+'"><div class="row" style="flex-wrap:wrap;gap:6px"><b data-nt="1">'+esc(v.type||T('إجراء تصحيحي'))+'</b><span style="display:flex;gap:4px">'+(v.level?'<span class="pill st-late">'+T(LS.LVL[v.level])+'</span>':'')+'<span class="pill '+LS.CAS[k][0]+'">'+T(k==='verify'?'بانتظار تحقق الفندق':LS.CAS[k][1])+'</span></span></div>';
+ if(v.room)h+='<span class="small muted" data-nt="1">'+esc(TN.sh(v.room).name)+'</span>';
+ [['الملاحظة',v.note],['الأثر',v.impact],['التصحيح المطلوب',v.fix]].forEach(function(x){if(x[1])h+='<span><b class="small">'+T(x[0])+':</b> <span data-nt="1">'+esc(x[1])+'</span></span>'});
+ h+='<span class="small">'+(open&&v.due?'<b style="color:'+(k==='late'?'var(--redD)':'var(--goldDD)')+'">'+F('المهلة {0}',LS.fd(v.due))+'</b> · ':'')+(v.clause?F('الفقرة {0}',esc(v.clause))+' · ':'')+dmy(v.at)+'</span>';
+ if(v.photos.length)h+='<div style="display:flex;gap:6px">'+v.photos.map(thumb).join('')+'</div>';
+ var bt=[];if(v.level&&!v.seen)bt.push('<button class="btn btn-o sm" onclick="TN.call(\'violAck\',{lease:\''+v.lease+'\',id:\''+v.id+'\'},\'سُجّل اطلاعك.\')">'+T('أقرّ بالاطلاع')+'</button>');
+ if(open)bt.push('<button class="btn btn-p sm" onclick="TN.f={k:\'cafix\',lease:\''+v.lease+'\',id:\''+v.id+'\',ph:null,note:\'\'};render()">'+T('تم التصحيح')+'</button>');
+ if(v.fixAt&&!open)h+='<span class="small" style="color:var(--green)">✓ '+F('أكّدت التصحيح {0}',dmy(v.fixAt))+'</span>';
+ return h+(bt.length?'<div style="display:flex;gap:6px;flex-wrap:wrap">'+bt.join('')+'</div>':'')+'</div>'};
+TN.msgs=(function(m0){return function(){var V=(TN.b().viols||[]).slice().sort(function(a,c){var r=function(v){return v.status==='open'||v.status==='sent'?0:v.status==='verify'?1:2};return r(a)-r(c)||c.at-a.at}),h=TN.noV(m0);
+ if(!V.length)return h;return '<h2 style="margin:0;font-size:19px">'+T('الإجراءات التصحيحية')+'</h2>'+V.map(TN.caCard).join('')+h}})(TN.msgs);
+/** تُستدعى الصفحات السابقة بلا «المخالفات» (حلّت محلها الإجراءات التصحيحية) */
+TN.noV=function(fn){var b=TN.b(),sv=b.viols;b.viols=[];try{return fn()}finally{b.viols=sv}};
+(function(){var h0=TN.home;TN.home=function(){var b=TN.b(),h=TN.noV(h0),v=(b.viols||[]).filter(function(x){return x.level&&!x.seen&&x.status!=='closed'})[0]||TN.caOpen().sort(function(a,c){return (a.due||'9')<(c.due||'9')?-1:1})[0];if(!v)return h;
+ var x='<span class="small muted">'+T('الأهم الآن')+'</span><b data-nt="1">'+(v.level&&!v.seen?esc(T(LS.LVL[v.level]))+': '+esc(v.type||T('إجراء تصحيحي')):F('تصحيح مطلوب قبل {0}',LS.fd(v.due)))+'</b><span data-nt="1">'+esc(v.fix||v.note)+'</span><button class="btn btn-p sm" onclick="TN.go(\'msgs\')">'+T('افتح وتصرّف')+'</button>';
+ var i=h.indexOf('<div class="tn-hot">'),j=h.indexOf('<div class="card muted">'+T('لا شيء يحتاج انتباهك')+'</div>');
+ if(i>=0)return h.slice(0,i)+'<div class="tn-hot">'+x+'</div>'+h.slice(i);if(j>=0)return h.replace('<div class="card muted">'+T('لا شيء يحتاج انتباهك')+'</div>','<div class="tn-hot">'+x+'</div>');return h}})();
+(function(){var md=TN.modal;TN.modal=function(){var f=TN.f;if(!f||f.k!=='cafix')return md();var v=(TN.b().viols||[]).filter(function(x){return x.id===f.id})[0]||{};
+ return '<div class="modal"><div role="dialog" aria-modal="true" style="max-width:520px"><div class="row"><h2 style="font-size:18px">'+T('تم التصحيح')+'</h2><button class="btn btn-o sm" onclick="TN.f=null;render()">'+T('إغلاق')+'</button></div><span data-nt="1">'+esc(v.fix||v.note||'')+'</span>'+
+  '<button class="btn btn-o" onclick="pickPhotos(function(a){TN.f.ph=a[0];render()})">'+(f.ph?'✓ ':'')+T('صورة بعد التصحيح')+'</button><textarea class="inp" rows="2" placeholder="'+T('ملاحظة (اختياري)')+'" oninput="TN.f.note=this.value">'+esc(f.note)+'</textarea>'+
+  (v.major?'<span class="small muted">'+T('إجراء جوهري: يُغلق بعد تحقق الفندق.')+'</span>':'')+
+  '<button class="btn btn-p w" onclick="if(!TN.f.ph)return toast(T(\'أرفق صورة بعد التصحيح.\'),\'err\');TN.call(\'caFix\',{lease:TN.f.lease,id:TN.f.id,ph:TN.f.ph,note:TN.f.note},\'شكراً، سُجّل تأكيدك.\')">'+T('إرسال')+'</button></div></div>'}})();
+
+(function(){var D={"الإعدادات الأساسية":"Basic settings","عقود التأجير":"Lease contracts","المرافق المؤجرة":"Leased facilities","للتأجير":"Leasable","قابل للتأجير":"Leasable","الإجراءات التصحيحية":"Corrective actions","إجراء تصحيحي":"Corrective action","+ إجراء تصحيحي":"+ Corrective action","أنواع الإجراءات التصحيحية":"Corrective action types","مسودات من الجولة":"Drafts from rounds","سُجّلت الجولة · {0} مسودة إجراء تصحيحي لأخصائي العقود":"Round saved · {0} corrective-action draft(s) for the contracts specialist","تُعرَّف المرافق المؤجرة في الإعدادات الأساسية ← الفنادق ← الأدوار والمرافق بعلامة «🔑 للتأجير».":"Leased facilities are marked “🔑 Leasable” under Basic settings → Hotels → Floors and facilities.","مسودة من الجولة":"Draft from round","مفتوح":"Open","تجاوز المهلة":"Past deadline","بانتظار التحقق":"Awaiting verification","مغلق":"Closed","شاغر":"Vacant","رخصة منتهية":"Licence expired","رخصة ناقصة":"Licence missing","{0} إجراء مفتوح":"{0} open action(s)","تصريح جارٍ":"Permit in progress","ينتهي بعد {0} ي":"Ends in {0} d","رخصة تنتهي قريباً":"Licence expiring soon","ساري":"Active","يحتاج تدخلاً":"Needs action","قيد المتابعة":"In follow-up","ينتهي قريباً":"Ending soon","سليم":"OK","إجراءات بانتظار تحققك":"Actions awaiting your verification","تجاوزت المهلة":"Past deadline","صُعّدت خلال 7 أيام":"Escalated in last 7 days","جولة مستحقة: {0}":"Round due: {0}","الخريطة":"Map","الجولة الدورية":"Periodic round","لا مرافق قابلة للتأجير. تُعلَّم في الإعدادات الأساسية ← الفنادق ← الأدوار والمرافق بـ«🔑 للتأجير».":"No leasable facilities. Mark them under Basic settings → Hotels → Floors and facilities with “🔑 Leasable”.","الكل":"All","كل الأنواع":"All types","لا مرافق بهذه التصفية.":"No facilities match this filter.","برج {0}":"Tower {0}","متاح للتأجير":"Available for lease","المهلة {0}":"Deadline {0}","تصاريح العمل":"Work permits","مراسلة المستأجر":"Message tenant","ملاحظة داخلية":"Internal note","المحاضر":"Reports","تفاصيل العقد":"Contract details","المرفق":"Facility","اختر المرفق":"Choose the facility","النوع":"Type","رقم الفقرة في الدليل":"Guide clause no.","الملاحظة":"Observation","ما الذي رُصد":"What was observed","الأثر":"Impact","على النزلاء أو السلامة أو المظهر أو المبنى":"On guests, safety, appearance or the building","التصحيح المطلوب":"Required correction","ما المطلوب من المستأجر":"What the tenant must do","المهلة":"Deadline","جوهري":"Major","لا يُغلق إلا بتحققك بعد تأكيد المستأجر":"Closes only after you verify the tenant’s confirmation","إرسال للمستأجر":"Send to tenant","اكتب الملاحظة والأثر والتصحيح المطلوب.":"Write the observation, impact and required correction.","أُرسل للمستأجر.":"Sent to tenant.","أكّد المستأجر التصحيح {0}":"Tenant confirmed the correction {0}","لم يطّلع المستأجر على التصعيد بعد":"Tenant has not acknowledged the escalation yet","لا تُرسل":"Don’t send","فعّال: إغلاق":"Effective: close","غير فعّال":"Not effective","إعادة فتح":"Reopen","تصعيد":"Escalate","السجل ({0})":"Log ({0})","أُرسل":"Sent","أكّد المستأجر التصحيح":"Tenant confirmed the correction","تحقق: فعّال":"Verified: effective","تحقق: غير فعّال":"Verified: not effective","أُعيد فتحه":"Reopened","أُغلق.":"Closed.","ما الذي لم يُصحَّح؟":"What was not corrected?","سبب إعادة الفتح":"Reason for reopening","ملاحظة (اختياري)":"Note (optional)","مهلة جديدة (اختياري)":"New deadline (optional)","اختر الدرجة":"Choose the level","المفتوحة":"Open","المُصعّدة":"Escalated","المغلقة":"Closed","لا إجراءات.":"No actions.","رجوع للخريطة":"Back to map","تصعيد إجراء تصحيحي":"Corrective action escalated","بانتظار تحقق الفندق":"Awaiting hotel verification","تم التصحيح":"Corrected","أكّدت التصحيح {0}":"You confirmed the correction {0}","تصحيح مطلوب قبل {0}":"Correction required by {0}","افتح وتصرّف":"Open and act","صورة بعد التصحيح":"Photo after correction","إجراء جوهري: يُغلق بعد تحقق الفندق.":"Major action: closes after the hotel verifies.","أرفق صورة بعد التصحيح.":"Attach a photo after the correction.","شكراً، سُجّل تأكيدك.":"Thank you, your confirmation is recorded.","إرسال":"Send","الإدارة":"Administration","خدمات المرافق":"Facility services","حفظ":"Save","إلغاء":"Cancel","إغلاق":"Close","تنبيه":"Notice","إنذار أول":"First warning","إنذار ثانٍ":"Second warning","أقرّ بالاطلاع":"Acknowledge","صورة":"Photo","م²":"m²"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 </script>

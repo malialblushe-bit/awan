@@ -127,7 +127,7 @@ function hotelLayout_(hotelId) {
       rooms: rr.length, from: nums.length ? nums[0].s : null, to: nums.length ? nums[nums.length - 1].s : null,
       acPer: rr.length ? Orders.csv(rr[0].ac_units).length : 0,
       ac: rr.reduce(function (a, r) { return a + Orders.csv(r.ac_units).length; }, 0),
-      facilities: rs.filter(function (r) { return isFacility_(r, f); }).map(function (r) { return { id: r.room_id, name: String(r.number), units: Orders.csv(r.ac_units), ftype: r.ftype || '' }; })
+      facilities: rs.filter(function (r) { return isFacility_(r, f); }).map(function (r) { return { id: r.room_id, name: String(r.number), units: Orders.csv(r.ac_units), ftype: r.ftype || '', lease: Orders.truthy(r.lease) }; })
     };
   });
 }
@@ -197,6 +197,11 @@ function upgradeSchema_() {
   // v47: مدير الإشراف يدخل بكلمة مرور من «فريق التشغيل»: رقمه القديم يُلغى ويصير «لم يدخل بعد» حتى تُرسل له بيانات الدخول
   if (Number(Db.setting('schema_version')) < 47) {
     Db.all('Users', function (u) { return u.role === 'supmgr' && !u.temp_until; }).forEach(function (u) { Db.update('Users', u.user_id, { secret_hash: '', salt: '', must_change: true }); });
+  }
+  // v60: المرافق المؤجرة بعلامة «قابل للتأجير» (المحلات التجارية تأخذها)، والمخالفات صارت إجراءات تصحيحية (sent ← open)
+  if (Number(Db.setting('schema_version')) < 60) {
+    Db.all('Rooms', function (r) { return r.kind === 'facility' && String(r.ftype || '') === 'محلات تجارية' && !Orders.truthy(r.lease); }).forEach(function (r) { Db.update('Rooms', r.room_id, { lease: true }); });
+    Db.all('LsViols', function (v) { return v.status === 'sent'; }).forEach(function (v) { Db.update('LsViols', v.viol_id, { status: 'open' }); });
   }
   // v57: وسم التكرار السابق في معالجات المكافحة (المنطقة نفسها بالنوع نفسه في اليوم نفسه) فلا يُحسب، ولا يُحذف شيء
   if (Number(Db.setting('schema_version')) < 57) {
@@ -1267,7 +1272,7 @@ function addFacilities_(hotelId, floorId, list) {
     names[n] = true;
     var units = [];
     for (var k = 1; k <= ac; k++) units.push(ac === 1 ? n : n + ' ' + k);
-    recs.push({ hotel_id: hotelId, floor_id: floorId, number: n, ac_units: units.join(','), kind: 'facility', ftype: String(x.ftype || '').trim() });
+    recs.push({ hotel_id: hotelId, floor_id: floorId, number: n, ac_units: units.join(','), kind: 'facility', ftype: String(x.ftype || '').trim(), lease: String(x.ftype || '').trim() === 'محلات تجارية' });
   });
   Db.insertMany('Rooms', recs);
   return recs.length;
@@ -1287,7 +1292,19 @@ function apiAdmFacilityType(token, roomId, ftype) {
   return adm_(token, function () {
     var r = Db.get('Rooms', roomId);
     if (!r) throw new Error('المرفق غير موجود.');
-    Db.update('Rooms', roomId, { ftype: String(ftype || '').trim() });
+    var up = { ftype: String(ftype || '').trim() }; if (up.ftype === 'محلات تجارية') up.lease = true;
+    Db.update('Rooms', roomId, up);
+    return {};
+  });
+}
+
+/** المرفق قابل للتأجير (المحلات التجارية وصالات الطعام؛ قرار صاحب المشروع 16 ديسمبر): يظهر في المرافق المؤجرة وعقودها */
+function apiAdmFacilityLease(token, roomId, on) {
+  return adm_(token, function () {
+    var r = Db.get('Rooms', roomId);
+    if (!r || r.kind !== 'facility') throw new Error('المرفق غير موجود.');
+    if (!on && Db.find('Leases', function (l) { return l.status !== 'ended' && String(l.units || '').indexOf('"' + roomId + '"') !== -1; })) throw new Error('المرفق في عقد ساري: لا يُلغى تأجيره قبل انتهاء العقد.');
+    Db.update('Rooms', roomId, { lease: !!on });
     return {};
   });
 }

@@ -9,7 +9,7 @@
 var Lease = (function () {
   var SHOP = 'محلات تجارية', DAY = 864e5;
   var EDIT = ['admin', 'cs'], VIEW = ['admin', 'cs', 'gm', 'om', 'duty', 'management', 'engineer', 'fo'];
-  var ENG = ['admin', 'engineer'], VIOL = ['admin', 'cs', 'gm'], RCAT = { ct: ['admin', 'cs'], tc: ['admin', 'engineer'], or: ['admin', 'fo', 'duty'] };
+  var ENG = ['admin', 'engineer'], VIOL = ['admin', 'cs', 'gm', 'engineer'], RCAT = { ct: ['admin', 'cs'], tc: ['admin', 'engineer'], or: ['admin', 'fo', 'duty'] };
   var WARN_LIC = 30, WARN_END = 30, WARN_PAY = 7;
 
   function ms(v) { return Orders.ms(v); }
@@ -21,7 +21,7 @@ var Lease = (function () {
   function me_(s) { var u = Db.get('Users', s.id) || {}; return { id: s.id, name: u.name || s.id, role: s.role }; }
   function canEdit(s) { return EDIT.indexOf(s.role) !== -1; }
   function canView(s) { return VIEW.indexOf(s.role) !== -1; }
-  function isShop(r) { return r && r.kind === 'facility' && String(r.ftype || '') === SHOP; }
+  function isShop(r) { return r && r.kind === 'facility' && Orders.truthy(r.lease); }
 
   /** فنادق المستخدم: الإدارة ومشرف النظام وأخصائي العقود بلا فنادق محددة = كل الفنادق (عدا المغاسل) */
   function scope(s) {
@@ -56,7 +56,8 @@ var Lease = (function () {
   function shops_(hids) {
     var fl = {}; Db.all('Floors').forEach(function (f) { fl[f.floor_id] = f; });
     return Db.all('Rooms', function (r) { return isShop(r) && hids.indexOf(r.hotel_id) !== -1; }).map(function (r) {
-      return { id: r.room_id, hotel: r.hotel_id, name: String(r.number), floor: fl[r.floor_id] ? floorLabel_(fl[r.floor_id]) : '', sort: fl[r.floor_id] ? Number(fl[r.floor_id].sort) || 0 : 0, area: r.area === '' || r.area == null ? '' : Number(r.area) || 0 };
+      var F = fl[r.floor_id] || {};
+      return { id: r.room_id, hotel: r.hotel_id, name: String(r.number), ftype: String(r.ftype || ''), fl: r.floor_id, fname: String(F.name || ''), tw: String(F.tower || ''), floor: fl[r.floor_id] ? floorLabel_(fl[r.floor_id]) : '', sort: fl[r.floor_id] ? Number(fl[r.floor_id].sort) || 0 : 0, area: r.area === '' || r.area == null ? '' : Number(r.area) || 0 };
     }).sort(function (a, b) { return a.sort - b.sort || (a.name < b.name ? -1 : 1); });
   }
 
@@ -90,8 +91,9 @@ var Lease = (function () {
     acts: J(x.acts, []), mats: J(x.mats, []), files: csv(x.files), note: String(x.note || ''), terms: J(x.terms, []), tfree: String(x.tfree || ''), status: x.status, engNote: String(x.eng_note || ''), engBy: x.eng_by || '', engAt: ms(x.eng_at),
     acc: ms(x.acc_at), hand: ms(x.hand_at), closed: ms(x.close_at), log: J(x.log, []), at: ms(x.created_at) }; }
   function packRep_(x) { return { id: x.rep_id, lease: x.lease_id, kind: x.kind, items: J(x.items, []), note: String(x.note || ''), by: x.by_name || '', role: x.by_role || '', at: ms(x.at), ack: ms(x.ack_at) }; }
-  function packViol_(x) { return { id: x.viol_id, lease: x.lease_id, room: x.room_id || '', type: String(x.type || ''), level: x.level || 'warn', clause: String(x.clause || '').replace(/^'/, ''), note: String(x.note || ''), photos: csv(x.photos),
-    status: x.status, src: x.src || '', by: x.by_name || '', role: x.by_role || '', at: ms(x.at), sent: ms(x.sent_at), seen: ms(x.seen_at), closeNote: String(x.close_note || '') }; }
+  function packViol_(x) { return { id: x.viol_id, lease: x.lease_id, room: x.room_id || '', type: String(x.type || ''), level: x.level || '', clause: String(x.clause || '').replace(/^'/, ''), note: String(x.note || ''), photos: csv(x.photos),
+    status: x.status === 'sent' ? 'open' : x.status, src: x.src || '', by: x.by_name || '', role: x.by_role || '', byId: x.by_id || '', at: ms(x.at), sent: ms(x.sent_at), seen: ms(x.seen_at), closeNote: String(x.close_note || ''),
+    impact: String(x.impact || ''), fix: String(x.fix || ''), due: dStr_(x.due), major: Orders.truthy(x.major), fixNote: String(x.fix_note || ''), fixPh: x.fix_ph || '', fixAt: ms(x.fix_at), verBy: x.ver_by || '', verAt: ms(x.ver_at), elog: J(x.elog, []) }; }
   function packRound_(x) { return { id: x.round_id, hotel: x.hotel_id, cat: x.cat, month: String(x.month || '').replace(/^'/, '').slice(0, 7), res: J(x.res, {}), by: x.by_name || '', role: x.by_role || '', at: ms(x.at) }; }
 
   function tnBoot(s) {
@@ -112,7 +114,7 @@ var Lease = (function () {
       guide: guides_().slice(-1)[0] || null, ack: J(t.guide_ack, {}),
       permits: Db.all('LsPermits', function (x) { return ids[x.lease_id]; }).map(packPermit_),
       reports: Db.all('LsReports', function (x) { return ids[x.lease_id]; }).map(packRep_),
-      viols: Db.all('LsViols', function (x) { return ids[x.lease_id] && (x.status === 'sent' || x.status === 'closed'); }).map(packViol_)
+      viols: Db.all('LsViols', function (x) { return ids[x.lease_id] && x.status !== 'draft' && x.status !== 'void'; }).map(packViol_)
     };
   }
 
@@ -441,28 +443,51 @@ var Lease = (function () {
       Db.update('Leases', l.lease_id, { log: log_(l, by, 'report', { in: 'محضر استلام', out: 'محضر تسليم', now: 'محضر حالة' }[d.kind]) });
       return { id: r.rep_id, mail: { lease: l.lease_id, title: { in: 'محضر استلام المحل', out: 'محضر تسليم المحل', now: 'محضر حالة المحل' }[d.kind], lines: ['راجعه وأقرّ به من صفحتك.'] } };
     },
-    /** مخالفة: تُرسل للمستأجر (أخصائي العقود ومدير الفندق)، أو مسودة الجولة تُرسل أو تُلغى */
+    /** إجراء تصحيحي (قرار صاحب المشروع 16 ديسمبر): الملاحظة والأثر والتصحيح المطلوب والمهلة، و«جوهري» يحتاج تحقق المُصدِر بعد تأكيد المستأجر.
+     *  يصدره أخصائي العقود ومدير الفندق ومهندس الصيانة مباشرة؛ المكاتب الأمامية والمناوب من الجولة مسودةً يرسلها الأخصائي. */
     viol: function (s, by, d) {
-      if (VIOL.indexOf(s.role) === -1) throw new Error('تسجيل المخالفات لأخصائي العقود ومدير الفندق.');
+      if (VIOL.indexOf(s.role) === -1) throw new Error('إصدار الإجراء التصحيحي لأخصائي العقود ومدير الفندق ومهندس الصيانة.');
       var l = leaseOf_(d.lease); inScope_(s, l);
-      var type = String(d.type || '').trim(), note = String(d.note || '').trim(); if (!type && !note) throw new Error('اختر نوع المخالفة أو صفها.');
-      var room = roomIn_(l, d.room || '', false);
-      var v = Db.insert('LsViols', { lease_id: l.lease_id, room_id: room, type: type, level: ['warn', 'w1', 'w2'].indexOf(d.level) !== -1 ? d.level : 'warn', clause: String(d.clause || '').trim(), note: note, photos: (d.photos || []).join(','), status: 'sent', by_name: by.name, by_role: by.role, at: new Date(), sent_at: new Date() });
-      return { id: v.viol_id, mail: { lease: l.lease_id, title: LVL_[v.level] + ': ' + (type || 'مخالفة'), lines: [note, v.clause ? 'الفقرة ' + v.clause + ' من دليل المؤجر' : '', 'سجّل اطلاعك من صفحتك.'].filter(Boolean) } };
+      var f = caFields_(d), room = roomIn_(l, d.room || '', false);
+      var v = Db.insert('LsViols', { lease_id: l.lease_id, room_id: room, type: String(d.type || '').trim(), level: '', clause: String(d.clause || '').trim(), note: f.note, impact: f.impact, fix: f.fix, due: f.due, major: f.major, photos: (d.photos || []).join(','),
+        status: 'open', by_id: s.id, by_name: by.name, by_role: by.role, at: new Date(), sent_at: new Date(), elog: JSON.stringify([{ at: Date.now(), by: by.name, role: by.role, act: 'open', note: '' }]) });
+      Db.update('Leases', l.lease_id, { log: log_(l, by, 'ca', (v.type || f.note).slice(0, 80)) });
+      return { id: v.viol_id, mail: caMail_(l, v, 'open') };
     },
+    /** مسودة الجولة: يرسلها أخصائي العقود إجراءً تصحيحياً (بالأثر والتصحيح والمهلة) أو «لا تُرسل» */
     violSend: function (s, by, d, need) {
       need(); var v = Db.get('LsViols', d.id); if (!v || v.status !== 'draft') throw new Error('المسودة غير موجودة.');
       var l = leaseOf_(v.lease_id); inScope_(s, l);
       if (d.drop) { Db.update('LsViols', v.viol_id, { status: 'void', close_note: String(d.note || 'لا تُرسل').trim() }); return {}; }
-      var lv = ['warn', 'w1', 'w2'].indexOf(d.level) !== -1 ? d.level : v.level;
-      Db.update('LsViols', v.viol_id, { status: 'sent', level: lv, note: String(d.note || v.note || '').trim(), sent_at: new Date() });
-      return { mail: { lease: l.lease_id, title: LVL_[lv] + ': ' + (v.type || 'مخالفة'), lines: [String(d.note || v.note || ''), v.clause ? 'الفقرة ' + String(v.clause).replace(/^'/, '') + ' من دليل المؤجر' : '', 'سجّل اطلاعك من صفحتك.'].filter(Boolean) } };
+      var f = caFields_({ note: d.note || v.note, impact: d.impact, fix: d.fix, due: d.due, major: d.major });
+      Db.update('LsViols', v.viol_id, { status: 'open', note: f.note, impact: f.impact, fix: f.fix, due: f.due, major: f.major, sent_at: new Date(), by_id: v.by_id || s.id, elog: elog_(v, by, 'open', 'أرسله ' + by.name) });
+      return { mail: caMail_(l, Db.get('LsViols', v.viol_id), 'open') };
     },
-    violClose: function (s, by, d) {
-      if (VIOL.indexOf(s.role) === -1) throw new Error('لأخصائي العقود ومدير الفندق.');
-      var v = Db.get('LsViols', d.id); if (!v || v.status !== 'sent') throw new Error('المخالفة غير مفتوحة.');
-      inScope_(s, leaseOf_(v.lease_id));
-      Db.update('LsViols', v.viol_id, { status: 'closed', close_note: String(d.note || 'صُحّحت').trim() }); return {};
+    /** تحقق المُصدِر من الجوهري بعد تأكيد المستأجر: فعّال يُغلق، وغير فعّال يعيده للمستأجر */
+    caVerify: function (s, by, d) {
+      var v = ca_(s, d.id, 'issuer'), l = leaseOf_(v.lease_id); if (v.status !== 'verify') throw new Error('الإجراء ليس بانتظار التحقق.');
+      if (d.ok) { Db.update('LsViols', v.viol_id, { status: 'closed', ver_by: by.name, ver_at: new Date(), close_note: String(d.note || 'فعّال').trim(), elog: elog_(v, by, 'ok', d.note) }); return {}; }
+      var note = String(d.note || '').trim(); if (!note) throw new Error('اكتب ما الذي لم يُصحَّح.');
+      Db.update('LsViols', v.viol_id, { status: 'open', fix_at: '', due: d.due ? vDate_(d.due, 'المهلة الجديدة') : v.due, elog: elog_(v, by, 'no', note) });
+      return { mail: caMail_(l, Db.get('LsViols', v.viol_id), 'no', note) };
+    },
+    /** إعادة فتح ما أغلقه المستأجر بتأكيده (غير الجوهري) خلال 7 أيام إن لم يكن التصحيح فعلياً */
+    caReopen: function (s, by, d) {
+      var v = ca_(s, d.id, 'issuer'), l = leaseOf_(v.lease_id);
+      if (v.status !== 'closed' || !v.fix_at || v.ver_at) throw new Error('يُعاد فتح ما أغلقه المستأجر بتأكيده فقط.');
+      if (Date.now() - ms(v.fix_at) > 7 * DAY) throw new Error('مضت 7 أيام على تأكيد المستأجر.');
+      var note = String(d.note || '').trim(); if (!note) throw new Error('اكتب سبب إعادة الفتح.');
+      Db.update('LsViols', v.viol_id, { status: 'open', fix_at: '', due: d.due ? vDate_(d.due, 'المهلة الجديدة') : day_(Date.now() + 7 * DAY), elog: elog_(v, by, 'reopen', note) });
+      return { mail: caMail_(l, Db.get('LsViols', v.viol_id), 'reopen', note) };
+    },
+    /** التصعيد: تنبيه ← إنذار أول ← إنذار ثانٍ؛ للمُصدِر مباشرة (ومنه المهندس)، ولأخصائي العقود ومدير الفندق، ويُسجَّل في سجل العقد فيطّلعون */
+    caEsc: function (s, by, d) {
+      var v = ca_(s, d.id, 'esc'), l = leaseOf_(v.lease_id); if (v.status !== 'open' && v.status !== 'verify') throw new Error('الإجراء ليس مفتوحاً.');
+      var order = ['', 'warn', 'w1', 'w2'], lv = d.level; if (order.indexOf(lv) <= order.indexOf(v.level || '')) throw new Error('اختر درجة أعلى من الحالية.');
+      var note = String(d.note || '').trim();
+      Db.update('LsViols', v.viol_id, { level: lv, seen_at: '', status: 'open', due: d.due ? vDate_(d.due, 'المهلة الجديدة') : v.due, elog: elog_(v, by, 'esc', note, lv) });
+      Db.update('Leases', l.lease_id, { log: log_(l, by, 'caEsc', LVL_[lv] + ': ' + (v.type || String(v.note || '').slice(0, 60))) });
+      return { mail: caMail_(l, Db.get('LsViols', v.viol_id), 'esc', note) };
     },
     /** الجولة الدورية: نتائج بنود فئة المستخدم لكل محل مؤجر في الفندق؛ البند المخالف ← مسودة مخالفة لأخصائي العقود */
     round: function (s, by, d) {
@@ -482,11 +507,35 @@ var Lease = (function () {
       });
       if (!n) throw new Error('لم تُسجَّل نتيجة أي بند.');
       var r = Db.insert('LsRounds', { hotel_id: hid, cat: cat, month: "'" + today.slice(0, 7), res: JSON.stringify(res), by_name: by.name, by_role: by.role, at: new Date() });
-      if (bad.length) Db.insertMany('LsViols', bad.map(function (b) { var it = items[b.it]; return { lease_id: live[b.room].lease_id, room_id: b.room, type: String(it.ar), level: 'warn', clause: String(it.clause || ''), note: b.x.n, photos: b.x.ph, status: 'draft', src: r.round_id, by_name: by.name, by_role: by.role, at: new Date() }; }));
+      if (bad.length) Db.insertMany('LsViols', bad.map(function (b) { var it = items[b.it]; return { lease_id: live[b.room].lease_id, room_id: b.room, type: String(it.ar), level: '', clause: String(it.clause || ''), note: b.x.n, photos: b.x.ph, status: 'draft', src: r.round_id, by_id: s.role === 'engineer' ? s.id : '', by_name: by.name, by_role: by.role, at: new Date() }; }));
       return { id: r.round_id, bad: bad.length };
     }
   };
   var LVL_ = { warn: 'تنبيه', w1: 'إنذار أول', w2: 'إنذار ثانٍ' };
+  function caFields_(d) {
+    var f = { note: String(d.note || '').trim(), impact: String(d.impact || '').trim(), fix: String(d.fix || '').trim(), major: !!d.major };
+    if (!f.note) throw new Error('اكتب الملاحظة.'); if (!f.impact) throw new Error('اكتب الأثر.'); if (!f.fix) throw new Error('اكتب التصحيح المطلوب.');
+    f.due = d.due ? vDate_(d.due, 'المهلة') : day_(Date.now() + 7 * DAY); if (f.due < day_()) throw new Error('المهلة اليوم أو بعده.');
+    return f;
+  }
+  /** الإجراء ونطاقه: issuer = المُصدِر أو أخصائي العقود أو مشرف النظام؛ esc = ومعهم مدير الفندق */
+  function ca_(s, id, who) {
+    var v = Db.get('LsViols', id); if (!v || v.status === 'draft' || v.status === 'void') throw new Error('الإجراء غير موجود.');
+    inScope_(s, leaseOf_(v.lease_id));
+    var ok = v.by_id === s.id || ['admin', 'cs'].indexOf(s.role) !== -1 || (who === 'esc' && s.role === 'gm');
+    if (!ok) throw new Error(who === 'esc' ? 'التصعيد لمُصدِر الإجراء وأخصائي العقود ومدير الفندق.' : 'هذا لمُصدِر الإجراء وأخصائي العقود.');
+    return v;
+  }
+  function elog_(v, by, act, note, lv) { var a = J(v.elog, []); a.push({ at: Date.now(), by: by.name, role: by.role, act: act, lv: lv || '', note: String(note || '') }); return JSON.stringify(a.slice(-50)); }
+  function caMail_(l, v, kind, note) {
+    var room = v.room_id && Db.get('Rooms', v.room_id) ? Db.get('Rooms', v.room_id).number + ' · ' : '';
+    var head = { open: 'إجراء تصحيحي مطلوب', no: 'التصحيح غير كافٍ', reopen: 'أُعيد فتح إجراء تصحيحي', esc: LVL_[v.level] || 'تصعيد', late: 'تجاوز مهلة إجراء تصحيحي' }[kind];
+    var lines = [room + String(v.note || '')];
+    if (v.impact) lines.push('الأثر: ' + v.impact); if (v.fix) lines.push('التصحيح المطلوب: ' + v.fix);
+    if (note) lines.push(note); lines.push('المهلة: ' + dStr_(v.due)); if (v.clause) lines.push('الفقرة ' + String(v.clause).replace(/^'/, '') + ' من دليل المؤجر');
+    lines.push('بعد التصحيح اضغط «تم التصحيح» من صفحتك وأرفق صورة.');
+    return { lease: l.lease_id, title: head + ': ' + (v.type || String(v.note || '').slice(0, 50)), lines: lines };
+  }
 
   var TX_ = {
     /** طلب تصريح عمل (أو إعادة تقديمه بعد «طلب تعديل») بنمط أمر عمل المشاريع */
@@ -529,8 +578,16 @@ var Lease = (function () {
       var r = Db.get('LsReports', d.id); if (!r || r.lease_id !== l.lease_id) throw new Error('المحضر غير موجود.');
       if (!r.ack_at) Db.update('LsReports', r.rep_id, { ack_at: new Date() }); return {};
     },
+    /** «تم التصحيح» بصورة: يُغلق، والجوهري ينتظر تحقق المُصدِر */
+    caFix: function (t, by, l, d) {
+      var v = Db.get('LsViols', d.id); if (!v || v.lease_id !== l.lease_id || (v.status !== 'open' && v.status !== 'sent')) throw new Error('الإجراء غير مفتوح.');
+      if (!d.ph) throw new Error('أرفق صورة بعد التصحيح.');
+      var major = Orders.truthy(v.major);
+      Db.update('LsViols', v.viol_id, { status: major ? 'verify' : 'closed', fix_note: String(d.note || '').trim(), fix_ph: d.ph, fix_at: new Date(), seen_at: v.seen_at || new Date(), close_note: major ? '' : 'أكّد المستأجر التصحيح', elog: elog_(v, by, 'fix', d.note) });
+      return {};
+    },
     violAck: function (t, by, l, d) {
-      var v = Db.get('LsViols', d.id); if (!v || v.lease_id !== l.lease_id || v.status === 'draft') throw new Error('المخالفة غير موجودة.');
+      var v = Db.get('LsViols', d.id); if (!v || v.lease_id !== l.lease_id || v.status === 'draft') throw new Error('الإجراء غير موجود.');
       if (!v.seen_at) Db.update('LsViols', v.viol_id, { seen_at: new Date() }); return {};
     }
   };
@@ -582,6 +639,9 @@ var Lease = (function () {
       J(l.obl, []).forEach(function (o) {
         if (o.p !== 'tn' || o.k === 'cont' || o.done || !o.due) return; var k = 'o' + o.i + o.due, n = dd(o.due);
         if (n <= WARN_LIC && !flags[k]) { flags[k] = 1; changed = true; jobs.push({ lease: l.lease_id, title: (n < 0 ? 'فات موعد التزام' : 'التزام يحين موعده بعد ' + n + ' يوماً') + ': ' + o.t, lines: [(o.c ? 'البند ' + o.c + ' من العقد · ' : '') + 'الموعد ' + o.due] }); }
+      });
+      Db.all('LsViols', function (v) { return v.lease_id === l.lease_id && (v.status === 'open' || v.status === 'sent') && dStr_(v.due) && dStr_(v.due) < today; }).forEach(function (v) {
+        var k = 'ca' + v.viol_id + dStr_(v.due); if (flags[k]) return; flags[k] = 1; changed = true; jobs.push(caMail_(l, v, 'late'));
       });
       if (changed) Db.update('Leases', l.lease_id, { mail: JSON.stringify(flags) });
       Db.all('LsLicenses', function (x) { return x.lease_id === l.lease_id && x.status === 'ok'; }).forEach(function (x) {
