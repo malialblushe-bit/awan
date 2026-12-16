@@ -112,7 +112,7 @@ var MY={
  go:function(id,k){var o=(W.b.orders||[]).filter(function(x){return x.id===id})[0];if(!o)return;
   if(k==='prj'&&typeof PRJ!=='undefined'){W.tab='prj';W.sel=id;return render()}
   W.tab='ops';W.ov='ops';W.q=k==='late'||k==='open'?'open':k;W.sel=id;render()},
- nm:function(o){var l=o.loc&&o.loc!=='—'?o.loc:'';return (o.type==='el'&&o.equip)||l||o.title||o.id},
+ nm:function(o){if(o.type==='pj')return o.title||o.id;var l=o.loc&&o.loc!=='—'?o.loc:'';return (o.type==='el'&&o.equip)||l||o.title||o.id},
  quick:function(o){return o.status==='matching'&&o.type!=='pj'&&!(o.type==='sf'&&(o.sev==='cr'||o.sev==='md')&&o.kind!=='periodic'&&o.kind!=='report')},
  bulk:function(){var ids={};(W.b.orders||[]).filter(MY.quick).forEach(function(o){ids[o.id]=true});W.tab='ops';W.ov='ops';W.q='matching';W.sel=null;W.bk={ids:ids,sat:'good'};render()},
  close:function(id,sat){call('apiEngBulkClose',S.tok,[id],sat).then(function(r){W.b=r.boot;MY.pk=null;stampFx({label:'مطابق',name:W.b.me.name,role:W.b.me.role,date:Date.now()});toast(T('أُغلقت بعد المطابقة.'));render()})},
@@ -124,30 +124,35 @@ var MY={
   if(MY.quick(o)&&!e.red){if(MY.pk===o.id)h+='<div class="my-sat"><span class="small muted">'+T('رضاك؟')+'</span>'+[['good','راضٍ'],['ok','مقبول'],['bad','غير راضٍ']].map(function(x){return '<button class="chip" onclick="MY.close(\''+o.id+'\',\''+x[0]+'\')">'+T(x[1])+'</button>'}).join('')+'<button class="btn btn-o sm" onclick="MY.pk=null;render()" aria-label="'+T('إلغاء')+'">×</button></div>';
    else h+='<button class="btn btn-p sm" onclick="MY.pk=\''+o.id+'\';render()">✓ '+T('مطابق')+'</button>'}
   return h+'<button class="btn btn-o sm" onclick="MY.go(\''+o.id+'\',\''+e.k+'\')">'+T('افتح')+'</button></div>'},
- // الويب: كانبان بالإجراء (عاجل · قرار · مطابقة · للعلم)، والجوال: أولويات (الآن · اليوم · لاحقاً · للعلم) — قرار صاحب المشروع 16 ديسمبر
- cols:function(){var M=MY.model(),c={now:[],dec:[],mt:[]};M.now.forEach(function(e){c.now.push(e)});
-  M.groups.forEach(function(g){g.L.forEach(function(e){(e.o.status==='matching'?c.mt:c.dec).push(e)})});return c},
+ // كانبان «مخطط · الآن · منجز» (قرار صاحب المشروع 16 ديسمبر): الآن = كل ما ينتظر إجراءك والعاجل أعلاه (علامة لا عمود)،
+ // مخطط = مواعيد الصيانة الدورية القادمة (14 يوماً، من بيانات الصفحة)، منجز = ما أغلقته أو قررت فيه اليوم؛ و«للعلم» شريط أعلى الصفحة.
  card:function(e){var o=e.o,h='<div class="my-card'+(e.red?' hot':'')+'">'+(MY.tags(e)?'<div class="my-tags">'+MY.tags(e)+'</div>':'')+'<b class="my-cn">'+esc(MY.nm(o))+'</b>'+MY.meta(o)+'<div class="my-act">';
   if(MY.quick(o)&&!e.red){if(MY.pk===o.id)h+='<div class="my-sat"><span class="small muted">'+T('رضاك؟')+'</span>'+[['good','راضٍ'],['ok','مقبول'],['bad','غير راضٍ']].map(function(x){return '<button class="chip" onclick="MY.close(\''+o.id+'\',\''+x[0]+'\')">'+T(x[1])+'</button>'}).join('')+'<button class="btn btn-o sm" onclick="MY.pk=null;render()" aria-label="'+T('إلغاء')+'">×</button></div>';
    else h+='<button class="btn btn-p sm" onclick="MY.pk=\''+o.id+'\';render()">✓ '+T('مطابق')+'</button>'}
   return h+'<button class="btn '+(e.red?'btn-p':'btn-o')+' sm" onclick="MY.go(\''+o.id+'\',\''+e.k+'\')">'+T(e.red?'تصرّف':'افتح')+'</button></div></div>'},
  info:function(){return MY.extra().map(function(x){return '<button class="my-chip" onclick="W.tab=\'ops\';W.ov=\'ops\';W.q=\''+x[0]+'\';W.sel=null;render()">'+T(x[1])+' <b>'+x[2]+'</b></button>'}).join('')},
- list:function(k,L,max){var op=MY.ex[k]||L.length<=max,h=(op?L:L.slice(0,max)).map(MY.card).join('');
-  // ما بعد الثالثة مظلل مختصر (الاسم والرقم)، والضغط عليه يفتح الكل (قرار صاحب المشروع 16 ديسمبر)
-  if(!op)h+=L.slice(max).map(function(e){return '<button class="my-card dim" data-g="'+k+'" onclick="MY.ex[this.dataset.g]=1;render()"><b class="my-cn">'+esc(MY.nm(e.o))+'</b><span class="small muted my-meta"><span dir="ltr">'+esc(e.o.id)+'</span></span></button>'}).join('');
+ now:function(){var M=MY.model(),L=M.now.slice();M.groups.forEach(function(g){g.L.forEach(function(e){L.push(e)})});return L},
+ plans:function(){var H=W.b.hotels||[],out=[],t=Date.now(),lim=t+14*864e5;H=Array.isArray(H)?H:Object.keys(H).map(function(k){return H[k]});
+  H.forEach(function(h){(h.plans||[]).forEach(function(p){var d=Date.parse(p.day+'T12:00:00+03:00');if(d>=t-864e5&&d<=lim)out.push({h:h,p:p,d:d})})});
+  return out.sort(function(a,b){return a.d-b.d})},
+ pcard:function(x){var p=x.p,sf=p.type==='sf',U=p.units.length?p.units.map(function(u){return typeof PLM!=='undefined'&&PLM.uName?PLM.uName(x.h,p.type,u):u}).join('، '):T(sf?'كل الأنظمة':'كل المصاعد');
+  return '<button class="my-card pl" onclick="W.tab=\'ops\';W.ov=\'ops\';W.sel=null;render()"><span class="my-tags"><span class="my-tag">'+T(sf?'فحص دوري · السلامة':'صيانة دورية · المصاعد')+'</span></span><b class="my-cn">'+esc(U)+'</b><span class="small muted my-meta">'+dmy(x.d)+(p.time?' · <span dir="ltr">'+esc(p.time)+'</span>':'')+' · '+esc(x.h.name||'')+'</span></button>'},
+ done:function(){var b=W.b,me=(b.me||{}).name,td=dmy(Date.now());return (b.orders||[]).filter(function(o){
+   return (o.closed&&o.matchedBy===me&&dmy(o.closed)===td)||(o.decided&&dmy(o.decided)===td&&['decision','closed','rejected'].indexOf(o.status)===-1)})},
+ dcard:function(o){var c=o.status==='closed';return '<button class="my-card dn" onclick="MY.go(\''+o.id+'\',\''+(o.type==='pj'?'prj':'closed')+'\')"><span class="my-tags"><span class="my-tag ok">✓ '+T(c?'طابقت وأغلقت':'قررت')+'</span></span><b class="my-cn">'+esc(MY.nm(o))+'</b><span class="small muted my-meta"><span dir="ltr">'+esc(o.id)+'</span> · '+hm(c?o.closed:o.decided)+'</span></button>'},
+ list:function(k,L,max,fn){fn=fn||MY.card;var op=MY.ex[k]||L.length<=max,h=(op?L:L.slice(0,max)).map(fn).join('');
+  if(!op)h+=L.slice(max).map(function(e){var o=e.o||e.p||e;return '<button class="my-card dim" data-g="'+k+'" onclick="MY.ex[this.dataset.g]=1;render()"><b class="my-cn">'+esc(e.o?MY.nm(e.o):e.p?(e.p.units.join('، ')||T(e.p.type==='sf'?'كل الأنظمة':'كل المصاعد')):MY.nm(o))+'</b><span class="small muted my-meta">'+(e.p?dmy(e.d):'<span dir="ltr">'+esc(o.id)+'</span>')+'</span></button>'}).join('');
   if(L.length>max)h+='<button class="my-more" data-g="'+k+'" onclick="MY.ex[this.dataset.g]=!MY.ex[this.dataset.g];render()">'+(op?'▴ '+T('طي'):'▾ '+F(T('عرض الكل ({0})'),L.length))+'</button>';return h},
- view:function(){var C=MY.cols(),n=C.now.length+C.dec.length+C.mt.length,inf=MY.info();MY.ex=MY.ex||{};
-  var nq=C.mt.filter(function(e){return MY.quick(e.o)}).length,bulk=nq>1?'<button class="btn btn-o sm" onclick="MY.bulk()">'+T('مطابقة جماعية')+'</button>':'';
-  var empty='<div class="my-empty">✓ '+T('لا شيء')+'</div>';
+ view:function(){MY.ex=MY.ex||{};var N=MY.now(),P=MY.plans(),D=MY.done(),inf=MY.info();
+  var nq=N.filter(function(e){return MY.quick(e.o)&&!e.red}).length,bulk=nq>1?'<button class="btn btn-o sm" onclick="MY.bulk()">'+T('مطابقة جماعية')+'</button>':'';
+  var empty=function(t){return '<div class="my-empty">'+T(t)+'</div>'};
+  var col=function(k,t,L,max,fn,ex,emp){return '<section class="my-col '+k+'"><header><b>'+T(t)+'</b><span class="my-n">'+L.length+'</span>'+(ex?'<span style="margin-inline-start:auto">'+ex+'</span>':'')+'</header>'+(L.length?MY.list('c'+k,L,max,fn):empty(emp))+'</section>'};
   var h='<div class="stack my"><div class="row" style="align-items:baseline"><h2 style="margin:0;font-size:var(--fs-l)">'+T('مهامي')+'</h2><span class="small muted">'+dmy(Date.now())+'</span></div>';
-  // كانبان (الويب)
-  h+='<div class="my-kb">'+[['now','عاجل',C.now,''],['dec','قرارك',C.dec,''],['mt','مطابقة',C.mt,bulk]].map(function(c){
-    return '<section class="my-col '+c[0]+'"><header><b>'+T(c[1])+'</b><span class="my-n">'+c[2].length+'</span>'+(c[3]?'<span style="margin-inline-start:auto">'+c[3]+'</span>':'')+'</header>'+(c[2].length?MY.list('k'+c[0],c[2],3):empty)+'</section>'}).join('')
-   +'<section class="my-col inf"><header><b>'+T('للعلم')+'</b></header><div class="my-chips col my-mods">'+(inf||'')+'</div>'+(inf?'':'<div class="my-empty my-e0">✓ '+T('لا شيء')+'</div>')+'</section></div>';
-  // أولويات (الجوال)
-  h+='<div class="my-pr">'+(n||inf?'':'<div class="ops-empty">✓ '+T('لا شيء ينتظرك في الخدمات الفنية.')+'</div>')+[['now','الآن','عاجل: تصرّف فوراً',C.now,''],['dec','اليوم','قرارات تنتظرك ويتوقف عليها المتعهد',C.dec,''],['mt','لاحقاً','مطابقة ما أنجزه المتعهد',C.mt,bulk]].filter(function(t){return t[3].length}).map(function(t){
-    return '<section class="my-tier '+t[0]+'"><header><i></i><b>'+T(t[1])+'</b><span class="my-n">'+t[3].length+'</span><span class="small muted my-sub">'+T(t[2])+'</span>'+(t[4]?'<span style="margin-inline-start:auto">'+t[4]+'</span>':'')+'</header>'+MY.list('p'+t[0],t[3],3)+'</section>'}).join('')
-   +'<section class="my-tier inf"><header><i></i><b>'+T('للعلم')+'</b></header><div class="my-chips my-mods">'+inf+'</div></section></div>';
+  h+='<div class="my-info"><span class="small muted">'+T('للعلم')+'</span><div class="my-chips my-mods">'+inf+'</div></div>';
+  h+='<div class="my-kb">'+col('plan','مخطط',P,3,MY.pcard,'','لا مواعيد خلال 14 يوماً')+col('now','الآن',N,3,MY.card,bulk,'✓ لا شيء ينتظرك')+col('done','منجز اليوم',D,3,MY.dcard,'','لم تُنجز شيئاً بعد اليوم')+'</div>';
+  h+='<div class="my-pr">'+'<section class="my-tier now"><header><i></i><b>'+T('الآن')+'</b><span class="my-n">'+N.length+'</span>'+(bulk?'<span style="margin-inline-start:auto">'+bulk+'</span>':'')+'</header>'+(N.length?MY.list('pnow',N,3):empty('✓ لا شيء ينتظرك'))+'</section>'
+   +[['plan','مخطط',P,MY.pcard],['done','منجز اليوم',D,MY.dcard]].filter(function(t){return t[2].length}).map(function(t){var op=MY.ex['o'+t[0]];
+    return '<section class="my-tier '+t[0]+'"><button class="my-fold" onclick="MY.ex[\'o'+t[0]+'\']=!MY.ex[\'o'+t[0]+'\'];render()"><i></i><b>'+T(t[1])+'</b><span class="my-n">'+t[2].length+'</span><span class="small muted" style="margin-inline-start:auto">'+(op?'▴':'▾')+'</span></button>'+(op?MY.list('p'+t[0],t[2],3,t[3]):'')+'</section>'}).join('')+'</div>';
   return h+'</div>'},
  chips:function(x){return '<div class="card my-oth"><span class="small muted">'+T('في الوحدات الأخرى')+'</span><div class="my-chips">'+x+'</div></div>'},
  // بقية الوحدات: من شارات الشريط نفسه (ما يحسبه كل موديول لنفسه)، فلا قراءة إضافية من الخادم
@@ -162,7 +167,7 @@ var MY={
 // الصفحة الأولى بعد الدخول «مهامي» لمن له عمليات (مرة واحدة لكل جلسة؛ بعدها يبقى حيث اختار)
 (function(){var r0=W.render;W.render=function(){if(!W._my&&W.b&&W.b.orders&&!W.b.cs&&!W.b.tn&&!isLD()){W._my=1;if(W.tab==='ops')W.tab='my'}return r0.apply(this,arguments)}})();
 if(typeof ICO!=='undefined')ICO.my='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg>';
-(function(){var D={"مهامي":"My tasks","لا شيء ينتظرك في الخدمات الفنية.":"Nothing waiting for you in technical services.","الخدمات الفنية":"Technical services","في الوحدات الأخرى":"In other modules","افتح":"Open","بانتظار مطابقتك":"Awaiting your match","أمر عمل مشروع بانتظار مطابقتك":"Project work order awaiting your match","إجراءات تصحيحية ردّ عليها المتعهد":"Corrective actions answered by contractor","ملاحظات جديدة":"New notes","تصرّف":"Act","عاجل":"Urgent","قرارك":"Your decision","مطابقة":"Matching","للعلم":"For info","الآن":"Now","اليوم":"Today","لاحقاً":"Later","لا شيء":"Nothing","عاجل: تصرّف فوراً":"Urgent: act now","قرارات تنتظرك ويتوقف عليها المتعهد":"Decisions the contractor is waiting on","مطابقة ما أنجزه المتعهد":"Match what the contractor finished","مطابق":"Matched","رضاك؟":"Satisfied?","راضٍ":"Satisfied","مقبول":"Acceptable","غير راضٍ":"Not satisfied","مطابقة جماعية":"Bulk match","طي":"Collapse","عرض الكل ({0})":"Show all ({0})","أُغلقت بعد المطابقة.":"Closed after matching.","صيانة دورية":"Periodic maintenance","العقود":"Contracts"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
+(function(){var D={"مهامي":"My tasks","لا شيء ينتظرك في الخدمات الفنية.":"Nothing waiting for you in technical services.","الخدمات الفنية":"Technical services","في الوحدات الأخرى":"In other modules","افتح":"Open","بانتظار مطابقتك":"Awaiting your match","أمر عمل مشروع بانتظار مطابقتك":"Project work order awaiting your match","إجراءات تصحيحية ردّ عليها المتعهد":"Corrective actions answered by contractor","ملاحظات جديدة":"New notes","تصرّف":"Act","عاجل":"Urgent","مخطط":"Planned","منجز اليوم":"Done today","لا مواعيد خلال 14 يوماً":"No visits in the next 14 days","✓ لا شيء ينتظرك":"✓ Nothing waiting for you","لم تُنجز شيئاً بعد اليوم":"Nothing done yet today","طابقت وأغلقت":"Matched and closed","قررت":"Decided","فحص دوري · السلامة":"Periodic test · Safety","صيانة دورية · المصاعد":"Periodic maintenance · Elevators","كل الأنظمة":"All systems","كل المصاعد":"All elevators","قرارك":"Your decision","مطابقة":"Matching","للعلم":"For info","الآن":"Now","اليوم":"Today","لاحقاً":"Later","لا شيء":"Nothing","عاجل: تصرّف فوراً":"Urgent: act now","قرارات تنتظرك ويتوقف عليها المتعهد":"Decisions the contractor is waiting on","مطابقة ما أنجزه المتعهد":"Match what the contractor finished","مطابق":"Matched","رضاك؟":"Satisfied?","راضٍ":"Satisfied","مقبول":"Acceptable","غير راضٍ":"Not satisfied","مطابقة جماعية":"Bulk match","طي":"Collapse","عرض الكل ({0})":"Show all ({0})","أُغلقت بعد المطابقة.":"Closed after matching.","صيانة دورية":"Periodic maintenance","العقود":"Contracts"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 </script>
 <style>.my-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.my-tag{font-size:var(--fs-xs);padding:2px 8px;border-radius:999px;background:var(--mist);color:var(--ink2)}.my-tag.r{background:var(--redD);color:#fff}
 .my-n{font-size:var(--fs-s);background:var(--mist);border-radius:999px;padding:1px 8px;font-variant-numeric:tabular-nums;color:var(--ink2)}.my-meta{display:block;margin-top:2px}
@@ -172,10 +177,14 @@ if(typeof ICO!=='undefined')ICO.my='<svg viewBox="0 0 24 24" fill="none" stroke=
 .my-more{background:none;border:0;color:var(--muted);font:inherit;font-size:var(--fs-s);padding:6px 0;cursor:pointer;min-height:32px;text-align:start}
 .my-empty{color:var(--muted);font-size:var(--fs-s);padding:10px 2px}.my-chips{display:flex;gap:8px;flex-wrap:wrap}.my-chips.col{flex-direction:column;align-items:stretch}
 .my-chip{border:1px solid var(--bd);background:var(--card);color:var(--navy);border-radius:999px;padding:6px 12px;font:inherit;font-size:var(--fs-s);cursor:pointer;min-height:36px;text-align:start}.my-chip b{color:var(--goldD);margin-inline-start:4px}
-.my-kb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,.8fr);gap:12px;align-items:start}
+.my-kb{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr) minmax(0,.9fr);gap:12px;align-items:start}
+.my-info{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--bd);border-radius:var(--r-m);padding:8px 12px}
+.my-card.pl,.my-card.dn{text-align:start;font:inherit;cursor:pointer;width:100%}.my-tag.ok{background:var(--st-ok);color:var(--navy)}
+.my-fold{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;font:inherit;padding:4px 0;cursor:pointer;min-height:40px;color:inherit}.my-fold>i{width:10px;height:10px;border-radius:999px;background:var(--muted)}.my-fold b{font-size:var(--fs-m);font-weight:600}
+.my-tier.plan .my-fold>i{background:var(--goldD)}.my-tier.done .my-fold>i{background:var(--st-ok)}
 .my-col{background:var(--mist);border-radius:var(--r-m);padding:10px;display:flex;flex-direction:column;gap:8px;min-height:160px}.my-col header{display:flex;align-items:center;gap:8px;padding:2px 2px 4px;border-top:3px solid var(--bd);padding-top:8px}
-.my-col.now header{border-color:var(--redD)}.my-col.dec header{border-color:var(--goldD)}.my-col.mt header{border-color:var(--navy)}.my-col header b{font-size:var(--fs-b);font-weight:600}
+.my-col.plan header{border-color:var(--goldD)}.my-col.now header{border-color:var(--navy)}.my-col.done header{border-color:var(--st-ok)}.my-col header b{font-size:var(--fs-b);font-weight:600}
 .my-pr{display:none;flex-direction:column;gap:14px}.my-tier{display:flex;flex-direction:column;gap:8px}.my-tier header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.my-tier header>i{width:10px;height:10px;border-radius:999px;background:var(--muted)}
 .my-tier.now header>i{background:var(--redD)}.my-tier.dec header>i{background:var(--goldD)}.my-tier.mt header>i{background:var(--navy)}.my-tier header b{font-size:var(--fs-m);font-weight:600}.my-sub{flex:1 1 100%;padding-inline-start:18px}
-.my-tier.inf:not(:has(.my-chip)){display:none}
+.my-info:not(:has(.my-chip)){display:none}
 @media(max-width:900px){.my-kb{display:none}.my-pr{display:flex}.my-act>.btn{flex:1}}</style>
