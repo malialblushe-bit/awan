@@ -246,7 +246,7 @@ var FEED={
   var tags=e.r.filter(function(t){return !/بانتظار مطابقتك$/.test(t)}).map(function(t,i){return '<span class="fd-tg'+(e.red&&i===0?' r':'')+'">'+T(t)+'</span>'}).join('');
   var h='<div class="fdp'+(e.red?' hot':'')+'"><span class="fd-av" style="background:'+(e.red?'var(--redD)':'var(--muted)')+'">'+esc(FEED.ini(who))+'</span><div class="fd-bd">'
    +'<div class="fd-l1"><b>'+esc(MY.nm(o))+'</b><span class="fd-sla '+s[0]+'">'+esc(s[1])+'</span></div><div class="fd-m">'+esc(who)+(who?' · ':'')+ago(o.created)+'</div>'
-   +'<div class="fd-tx"><div>'+tags+esc(T(o.title||''))+(d&&d!==o.title?'<br><span class="small muted">'+esc(d)+'</span>':'')+'</div>'+(ph?thumb(ph):'')+'</div>'+FEED.thread(o)+'<div class="fd-ac">';
+   +'<div class="fd-tx"><div>'+tags+(o.title&&o.title!==MY.nm(o)?esc(T(o.title)):'')+(d&&d!==o.title?'<br><span class="small muted">'+esc(d)+'</span>':'')+'</div>'+(ph?thumb(ph):'')+'</div>'+FEED.thread(o)+'<div class="fd-ac">';
   if(MY.quick(o)&&!e.red){if(MY.pk===o.id)h+='<span class="small muted">'+T('رضاك؟')+'</span>'+[['good','راضٍ'],['ok','مقبول'],['bad','غير راضٍ']].map(function(x){return '<button class="chip" onclick="MY.close(\''+o.id+'\',\''+x[0]+'\')">'+T(x[1])+'</button>'}).join('')+'<button class="btn btn-o sm" onclick="MY.pk=null;render()" aria-label="'+T('إلغاء')+'">×</button>';
    else h+='<button class="btn btn-p sm" onclick="MY.pk=\''+o.id+'\';render()">✓ '+T('مطابق')+'</button>'}
   else if(o.status==='decision')h+='<button class="btn btn-p sm" onclick="MY.go(\''+o.id+'\',\''+e.k+'\')">'+T('قرار')+'</button>';
