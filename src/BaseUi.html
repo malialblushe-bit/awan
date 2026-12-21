@@ -93,7 +93,7 @@ document.addEventListener('click',function(e){var o=document.querySelector('.hct
 // من الخدمات الفنية بنودها بأسمائها وزر «افتح» يفتح العملية نفسها، ومن بقية الوحدات عدد ما ينتظره فيها وزر ينقله إليها مباشرة.
 var MY={
  items:function(){var b=W.b;if(!b||!b.orders)return [];var it=[];try{it=W.attention('items')||[]}catch(e){}
-  var me=(b.me||{}).role,eng=me==='engineer'||me==='admin',O=b.orders;
+  var me=(b.me||{}).role,eng=me==='engineer',O=b.orders;if(!eng)return [];
   if(eng)O.filter(function(o){return o.status==='matching'&&o.type!=='pj'}).forEach(function(o){it.push(['var(--goldD)','بانتظار مطابقتك',o,'matching'])});
   if(eng)O.filter(function(o){return o.status==='matching'&&o.type==='pj'}).forEach(function(o){it.push(['var(--goldD)','أمر عمل مشروع بانتظار مطابقتك',o,'prj'])});
   var seen={};return it.filter(function(x){var k=x[2].id+'|'+x[1];if(seen[k])return false;seen[k]=1;return true})},
@@ -165,7 +165,8 @@ var MY={
   [].slice.call(document.querySelectorAll('.my-e0')).forEach(function(x){x.remove()})}};
 (function(){var a0=NAV.apply;NAV.apply=function(){a0();if(W.tab==='my')try{MY.mods()}catch(e){}}})();
 // الصفحة الأولى بعد الدخول «مهامي» لمن له عمليات (مرة واحدة لكل جلسة؛ بعدها يبقى حيث اختار)
-(function(){var r0=W.render;W.render=function(){if(!W._my&&W.b&&W.b.orders&&!W.b.cs&&!W.b.tn&&!isLD()){W._my=1;if(W.tab==='ops')W.tab='my'}return r0.apply(this,arguments)}})();
+// «مهامي» لمالك الخدمة وحده: مهندس الصيانة بنطاق فنادقه (قرار صاحب المشروع 21 ديسمبر: لا مهام مسندة لمشرف النظام ولا لأدوار الاطلاع)
+(function(){var r0=W.render;W.render=function(){var own=W.b&&W.b.me&&W.b.me.role==='engineer';if(!own&&W.tab==='my')W.tab='ops';if(own&&!W._my&&W.b.orders&&!W.b.cs&&!W.b.tn&&!isLD()){W._my=1;if(W.tab==='ops')W.tab='my'}return r0.apply(this,arguments)}})();
 if(typeof ICO!=='undefined')ICO.my='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/></svg>';
 (function(){var D={"مهامي":"My tasks","لا شيء ينتظرك في الخدمات الفنية.":"Nothing waiting for you in technical services.","الخدمات الفنية":"Technical services","في الوحدات الأخرى":"In other modules","افتح":"Open","بانتظار مطابقتك":"Awaiting your match","أمر عمل مشروع بانتظار مطابقتك":"Project work order awaiting your match","إجراءات تصحيحية ردّ عليها المتعهد":"Corrective actions answered by contractor","ملاحظات جديدة":"New notes","تصرّف":"Act","عاجل":"Urgent","مخطط":"Planned","منجز اليوم":"Done today","لا مواعيد خلال 14 يوماً":"No visits in the next 14 days","✓ لا شيء ينتظرك":"✓ Nothing waiting for you","لم تُنجز شيئاً بعد اليوم":"Nothing done yet today","طابقت وأغلقت":"Matched and closed","قررت":"Decided","فحص دوري · السلامة":"Periodic test · Safety","صيانة دورية · المصاعد":"Periodic maintenance · Elevators","كل الأنظمة":"All systems","كل المصاعد":"All elevators","قرارك":"Your decision","مطابقة":"Matching","للعلم":"For info","الآن":"Now","اليوم":"Today","لاحقاً":"Later","لا شيء":"Nothing","عاجل: تصرّف فوراً":"Urgent: act now","قرارات تنتظرك ويتوقف عليها المتعهد":"Decisions the contractor is waiting on","مطابقة ما أنجزه المتعهد":"Match what the contractor finished","مطابق":"Matched","رضاك؟":"Satisfied?","راضٍ":"Satisfied","مقبول":"Acceptable","غير راضٍ":"Not satisfied","مطابقة جماعية":"Bulk match","طي":"Collapse","عرض الكل ({0})":"Show all ({0})","أُغلقت بعد المطابقة.":"Closed after matching.","صيانة دورية":"Periodic maintenance","العقود":"Contracts"};Object.keys(D).forEach(function(k){if(!DICT.hasOwnProperty(k))DICT[k]=D[k]})})();
 </script>
