@@ -920,7 +920,17 @@ function apiTechMatch(token, conId, hotelId, from, to) {
   // التوقف (المصاعد والسلامة): ساعات التوقف داخل الفترة لكل العمليات لا المغلقة فقط
   if (con.type !== 'ac') all.forEach(function (o) { var f = Orders.ms(o.down_from); if (!f) return; var t = Orders.ms(o.down_to) || Date.now(); var x0 = Math.max(f, a), x1 = Math.min(t, b); if (x1 > x0) downH += (x1 - x0) / 36e5; });
   var leaks = Object.keys(freon).filter(function (k) { var t = freon[k].sort(); for (var i = 1; i < t.length; i++) if (t[i] - t[i - 1] <= 30 * 864e5) return true; return false; }).length;
+  // تسوية الأرقام (بلاغ 21 ديسمبر: «32 مرفوعة و25 مطابَقة… أين الباقي؟»): مصير كل مرفوعة في الفترة، وما دخل المطابَقة من قبلها
+  var rc = { open: {}, rej: [], after: [], done: 0, before: [] };
+  all.forEach(function (o) {
+    var d = day(o.created_at); if (!(d >= from && d <= to) || o.decision === 'stop' || o.kind === 'periodic') return;
+    if (o.status === 'closed') { var cd = day(o.closed_at); if (cd > to) rc.after.push(o.wo_id); else rc.done++; }
+    else if (o.status === 'rejected') rc.rej.push(o.wo_id);
+    else (rc.open[o.status] = rc.open[o.status] || []).push(o.wo_id);
+  });
+  L.forEach(function (o) { if (o.kind !== 'periodic' && day(o.created_at) < from) rc.before.push(o.wo_id); });
   return {
+    rc: rc,
     con: { id: conId, name: con.name, type: con.type }, from: from, to: to, prev: { from: pFrom, to: pTo, score: pm ? pm.score : null, P: pm ? pm.P : null },
     hlist: hlist, hotels: scope.map(function (h) { return (R.hotels[h] || {}).name || h; }),
     m: { score: m.score, cls: m.cls, small: m.small, used: m.used, P: m.P, V: m.V, N: m.N, bands: m.bands, th: m.th, X: m.X },
