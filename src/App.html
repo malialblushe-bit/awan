@@ -1165,9 +1165,10 @@ var W={tab:'ops',q:'decision',sel:null,f:{},
   var tk=Object.keys(ts);if(tk.length>1)h+='<div class="zfs">'+tk.map(function(k){var on=f.t===k;return '<button class="zf'+(on?' on':'')+'" onclick="W.lf.t=\''+(on?'':k)+'\';render()">'+TYPE[k]+'<b>'+ts[k]+'</b></button>'}).join('')+'</div>';
   if(f.late||l.some(W.late))h+='<label class="tgl"><input type="checkbox"'+(f.late?' checked':'')+' onchange="W.lf.late=this.checked;render()"><span></span>'+T('المتأخرة فقط')+'</label>';
   return h+'</div>'},
- opsView:function(){if(W.viewer()&&['decision','quote','matching','pay'].indexOf(W.q)!==-1)W.q='open';var b=W.b,qs=W.queues(),cur=qs.filter(function(q){return q[0]===W.q})[0]||qs[5],list=cur[2];
+ opsView:function(){if((W.viewer()||W.b.me.role==='admin')&&['decision','quote','matching','pay'].indexOf(W.q)!==-1)W.q='open';var b=W.b,qs=W.queues(),cur=qs.filter(function(q){return q[0]===W.q})[0]||qs[5],list=cur[2];
   if(W.found&&W.sel===W.found.id){}else if(!W.sel||!b.orders.some(function(o){return o.id===W.sel}))W.sel=list[0]?list[0].id:null;
-  var canAct=['management','gm','om','duty','fo'].indexOf(b.me.role)===-1;
+  // لا مهام مسندة لمشرف النظام (قرار صاحب المشروع 21 ديسمبر): لوحته كالمطّلعين، وتفاصيل العملية بإجراءاتها كما هي
+  var canAct=['management','gm','om','duty','fo','admin'].indexOf(b.me.role)===-1;
   var h='<div class="stack'+(W.mdet&&W.sel?' mdet':'')+'">'+W.strip()+W.dash(qs,canAct);
   if(W.q==='ca')return h+W.caPanel(canAct)+'</div>';
   if(W.q==='notes')return h+W.notesPanel()+'</div>';
