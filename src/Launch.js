@@ -41,7 +41,11 @@ var Launch = (function () {
     };
     var mf = Db.setting('measure_from'); mf = mf instanceof Date ? rdate_(mf, 'yyyy-MM-dd') : String(mf || Kpi.LIVE_DEFAULT).slice(0, 10);
     var perf = []; try { perf = JSON.parse(PropertiesService.getScriptProperties().getProperty('PERF_LOG') || '[]'); } catch (e) { }
-    return { tables: out, review: review, measureFrom: mf, perf: perf.slice().reverse(), cap: capacity(), clearCount: out.filter(function (x) { return x.kind === 'clear'; }).reduce(function (s, x) { return s + x.rows; }, 0) };
+    var errs = []; try { errs = JSON.parse(PropertiesService.getScriptProperties().getProperty('ERR_LOG') || '[]'); } catch (e) { }
+    // صاحب الخطأ: الدور والمعرّف من الجلسة ← الاسم
+    var nm = {}; Db.all('Users').forEach(function (u) { nm[u.user_id] = u.name; }); Db.all('Contractors').forEach(function (c) { nm[c.con_id] = c.name; });
+    errs.forEach(function (x) { if (x.uid) x.who = nm[x.uid] || x.uid; });
+    return { tables: out, review: review, measureFrom: mf, perf: perf.slice().reverse(), errs: errs.slice().reverse(), bk: backupInfo(), bkKeep: BK_KEEP, cap: capacity(), clearCount: out.filter(function (x) { return x.kind === 'clear'; }).reduce(function (s, x) { return s + x.rows; }, 0) };
   }
 
   // ───────── النطاق: الفنادق · المتعهدون · الفئات · الجداول (فارغ = الكل) ─────────
@@ -143,10 +147,53 @@ var Launch = (function () {
     return true;
   }
 
-  return { inventory: inventory, plan: plan, reset: reset, capacity: capacity, capAlert: capAlert, KEEP: KEEP, CLEAR: CLEAR };
+  // ───────── النسخ الاحتياطي اليومي (المرحلة 1 أ من خطة الموثوقية، 26 ديسمبر) ─────────
+  // ملف البيانات نقطة الفشل الوحيدة: نسخة يومية في مجلد «أعوان — النسخ الاحتياطية» وتبقى آخر 14 نسخة.
+  // يُستدعى أول الأرشفة الليلية خارج القفل (نسخ الملف لا يغيّر البيانات)، ومرة في اليوم فقط؛ وزر «نسخة الآن» يتجاوز ذلك.
+  var BK_KEEP = 14;
+  function bkFolder_(props) {
+    var id = props.getProperty('BK_FOLDER'), f = null;
+    if (id) { try { f = DriveApp.getFolderById(id); if (f.isTrashed && f.isTrashed()) f = null; } catch (e) { f = null; } }
+    if (!f) { f = DriveApp.createFolder('أعوان — النسخ الاحتياطية'); props.setProperty('BK_FOLDER', f.getId()); }
+    return f;
+  }
+  function backup(force) {
+    var props = PropertiesService.getScriptProperties(), today = rdate_(new Date(), 'yyyy-MM-dd'), last = {};
+    try { last = JSON.parse(props.getProperty('BK_LAST') || '{}'); } catch (e) { last = {}; }
+    if (!force && last.ok && last.day === today) return last;
+    var res = { day: today, at: Date.now() };
+    try {
+      var f = bkFolder_(props);
+      var copy = DriveApp.getFileById(Db.ss().getId()).makeCopy('أعوان — نسخة ' + rdate_(new Date(), 'yyyy-MM-dd HH:mm'), f);
+      var files = [], it = f.getFiles();
+      while (it.hasNext()) files.push(it.next());
+      files.sort(function (a, b) { return b.getDateCreated().getTime() - a.getDateCreated().getTime(); });
+      files.slice(BK_KEEP).forEach(function (x) { try { x.setTrashed(true); } catch (e) { } });
+      res.ok = true; res.name = copy.getName(); res.url = copy.getUrl(); res.kept = Math.min(files.length, BK_KEEP); res.folder = f.getUrl();
+    } catch (e) {
+      res.ok = false; res.err = String(e && e.message || e).slice(0, 200);
+      // تنبيه مشرفي النظام مرة في اليوم على الأكثر
+      if (last.alerted !== today) {
+        res.alerted = today;
+        try {
+          var to = Db.all('Users', function (u) { return u.role === 'admin' && u.email; }).map(function (u) { return u.email; }).join(',');
+          var txt = 'تعذّر النسخ الاحتياطي اليومي لملف بيانات أعوان: ' + res.err + '. آخر نسخة ناجحة: ' + (last.ok ? last.name : (last.lastOk || '—')) + '.';
+          if (to) Mail.send({ to: to, subject: 'أعوان · تعذّر النسخ الاحتياطي', text: txt, html: '<div dir="rtl" style="font-family:Tahoma,Arial;font-size:15px">' + txt + '</div>' }, '');
+        } catch (e2) { }
+      } else res.alerted = last.alerted;
+      res.lastOk = last.ok ? last.name : (last.lastOk || '');
+      res.lastOkUrl = last.ok ? last.url : (last.lastOkUrl || '');
+    }
+    props.setProperty('BK_LAST', JSON.stringify(res));
+    return res;
+  }
+  function backupInfo() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('BK_LAST') || 'null'); } catch (e) { return null; } }
+
+  return { inventory: inventory, plan: plan, reset: reset, capacity: capacity, capAlert: capAlert, backup: backup, backupInfo: backupInfo, BK_KEEP: BK_KEEP, KEEP: KEEP, CLEAR: CLEAR };
 })();
 
 function apiAdmLaunchInventory(token) { Auth.need(token, ['admin']); return Launch.inventory(); }
+function apiAdmBackupNow(token) { Auth.need(token, ['admin']); return Launch.backup(true); }
 function apiAdmLaunchPlan(token, scope) { Auth.need(token, ['admin']); return Launch.plan(scope); }
 function apiAdmLaunchReset(token, word, scope) {
   Auth.need(token, ['admin']);

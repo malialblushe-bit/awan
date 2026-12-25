@@ -122,6 +122,7 @@ function done_(title, report) {
 function warmAwan() { try { Db.warm(); } catch (e) { } }
 
 function archiveAwan() {
+  try { Launch.backup(); } catch (e) { }   // النسخ الاحتياطي اليومي أولاً، خارج القفل (26 ديسمبر)
   try { var lj = Db.withLock(function () { return Lease.daily(); }); Lease.sendJobs(lj); } catch (e) { }   // تنبيهات المستأجرين (الرخص والدفعات والعقد)
   try { Launch.capAlert(); } catch (e) { }
   try { Db.withLock(function () { Ops.expireReady(); }); } catch (e) { }

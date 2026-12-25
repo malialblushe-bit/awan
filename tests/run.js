@@ -100,6 +100,9 @@ class Folder {
   getId() { return this.id; }
   createFolder(n) { const f = new Folder(n); this.children.push(f); return f; }
   createFile(blob) { const id = newId('file'); this.children.push({ name: blob.name, id }); return { getId: () => id, setSharing: () => {} }; }
+  getFiles() { const m = this.children.filter(f => f.kind === 'file' && !f.trashed); let i = 0; return { hasNext: () => i < m.length, next: () => m[i++] }; }
+  getUrl() { return 'https://drive/f/' + this.id; }
+  isTrashed() { return false; }
   getFoldersByName(n) { const m = this.children.filter(f => f.name === n); let i = 0; return { hasNext: () => i < m.length, next: () => m[i++] }; }
 }
 
@@ -123,7 +126,8 @@ const ctx = {
   },
   DriveApp: {
     getStorageUsed: () => 3.2e9, getStorageLimit: () => 15e9,
-    getFileById: (id) => ({ makeCopy: (n) => ({ getName: () => n, getUrl: () => 'https://drive/x' }), setTrashed: () => {}, getParents: () => { let d = false; return { hasNext: () => !d, next: () => { d = true; return projectFolder; } }; }, moveTo: () => {} }),
+    createFolder: (n) => rootFolder.createFolder(n),
+    getFileById: (id) => ({ makeCopy: (n, fd) => { const c = { kind: 'file', name: n, trashed: false, t: (globalThis.__bkT = (globalThis.__bkT || 0) + 1), getName: () => n, getUrl: () => 'https://drive/x', getDateCreated: () => new Date(c.t), setTrashed: (v) => { c.trashed = v; } }; if (fd) fd.children.push(c); return c; }, setTrashed: () => {}, getParents: () => { let d = false; return { hasNext: () => !d, next: () => { d = true; return projectFolder; } }; }, moveTo: () => {} }),
     getFolderById: (id) => { if (!folders[id]) throw new Error('no folder ' + id); return folders[id]; },
     getRootFolder: () => rootFolder,
     Access: { ANYONE_WITH_LINK: 'A' }, Permission: { VIEW: 'V' }
@@ -2291,6 +2295,30 @@ t('السرعة: rdate_ بتوقيت الرياض، وتدفئة الذاكرة 
   eq(run("rdate_(new Date('2026-03-05T06:07:00Z'), 'dd/MM HH:mm')"), '05/03 09:07'); eq(run("rdate_('2026-03-05T06:07:00Z', 'yyyy-MM-dd HH:mm')"), '2026-03-05 09:07');
   eq(run('Db.reset(); Db.warm() >= 0'), true, 'التدفئة');
   eq(run("ensureTriggers_(); ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'warmAwan'; })"), true, 'مشغّل التدفئة');
+});
+
+t('الموثوقية: نسخة احتياطية يومية تبقى آخر 14، وسجل الأخطاء يميّز خطأ النظام ويُنبّه عند تكرره', () => {
+  const b1 = run(`Launch.backup()`); eq(b1.ok, true); eq(b1.kept, 1);
+  eq(run(`Launch.backup()`).at, b1.at);                         // مرة في اليوم
+  for (let i = 0; i < 16; i++) run(`apiAdmBackupNow('${adminTok}')`);
+  const b2 = run(`Launch.backup(true)`); eq(b2.kept, 14);
+  const fid = props.BK_FOLDER; eq(folders[fid].children.filter(f => f.kind === 'file' && !f.trashed).length, 14);
+  throws(`apiAdmBackupNow('${engTok}')`, '');
+  eq(run(`apiAdmLaunchInventory('${adminTok}')`).bk.ok, true);
+  // سجل الأخطاء
+  delete props.ERR_LOG; delete props.ERR_ALERT; const m0 = sentMail.length;
+  throws(`apiAdmBackupNow('${engTok}')`, '');                   // رفض متوقع = رسالة للمستخدم
+  let L = JSON.parse(props.ERR_LOG); eq(L.length, 1); eq(L[0].kind, 'usr'); eq(L[0].fn, 'apiAdmBackupNow'); eq(L[0].role, 'engineer');
+  run(`this.apiZzBoom = function (t) { return null.x; }`);       // خطأ نظام (دالة اختبار ملفوفة يدوياً)
+  run(`(function (g) { var f = g.apiZzBoom; g.apiZzBoom = function () { try { return f.apply(this, arguments); } catch (e) { errLog_('apiZzBoom', e, arguments); throw e; } }; })(this)`);
+  for (let i = 0; i < 3; i++) throws(`apiZzBoom('${adminTok}')`, '');
+  L = JSON.parse(props.ERR_LOG); eq(L.filter(x => x.kind === 'sys').length, 3);
+  eq(sentMail.length, m0 + 1);                                  // تنبيه واحد عند الثالثة
+  throws(`apiZzBoom('${adminTok}')`, ''); eq(sentMail.length, m0 + 1);   // لا يتكرر في اليوم نفسه
+  const inv = run(`apiAdmLaunchInventory('${adminTok}')`); eq(inv.errs[0].fn, 'apiZzBoom'); if (!inv.errs.some(x => x.kind === 'usr' && x.who)) throw new Error('who');
+  // حد الخاصية 9 كيلوبايت
+  const big = []; for (let i = 0; i < 200; i++) big.push({ msg: 'رسالة طويلة '.repeat(10) });
+  if (run(`propFit_(${JSON.stringify(big)})`).length > 8500) throw new Error('fit');
 });
 
 t('تهيئة الإطلاق: الجرد، ولا مسح بلا كلمة «إطلاق»، والمسح يفرغ التشغيلي فقط ويصفّر الترقيم (آخر فحص)', () => {
